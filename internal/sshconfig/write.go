@@ -147,6 +147,8 @@ func writeAtomic(path string, lines []string) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close temp file: %w", err)
 	}
+	// On Unix, this sets the file to 0600. On Windows, os.Chmod only
+	// toggles the read-only bit; Unix-style permissions do not apply.
 	if err := os.Chmod(tmpPath, 0o600); err != nil {
 		return fmt.Errorf("chmod temp file: %w", err)
 	}

@@ -71,3 +71,25 @@ jobs:
 
       - name: Shell test suites
         run: make test-shell
+
+  build-windows:
+    name: Build (windows/amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Cross-compile for Windows
+        env:
+          GOOS: windows
+          GOARCH: amd64
+        run: go build -o skc.exe ./cmd/skc
+
+      - name: Verify binary
+        run: file skc.exe | grep -q "PE32+ executable" && echo "Windows binary OK"

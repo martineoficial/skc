@@ -3,11 +3,12 @@
 # Common targets:
 #   make build         Build the skc binary
 #   make build-release Build a stripped, size-optimized binary
+#   make build-windows Cross-compile for windows/amd64
 #   make test          Run unit tests + shell test suites
 #   make test-unit     Run Go unit tests only
 #   make test-shell    Run shell test suites only
 #   make vet           Run go vet
-#   make lint          Run go vet + shellcheck (if available)
+#   make lint          Run go vet + golangci-lint + shellcheck (if available)
 #   make clean         Remove build artifacts and coverage files
 #   make install       Install skc into $GOBIN (or $GOPATH/bin)
 #   make help          Show this help
@@ -26,7 +27,7 @@ else
 INSTALL_DIR := $(GOBIN)
 endif
 
-.PHONY: all build build-release test test-unit test-shell vet lint clean install help
+.PHONY: all build build-release build-windows test test-unit test-shell vet lint clean install help
 
 all: build
 
@@ -38,6 +39,11 @@ build:
 build-release:
 	go build $(RELEASE_FLAGS) -o $(BINARY) $(CMD_PKG)
 	@echo "Size: $$(du -h $(BINARY) | cut -f1)"
+
+## build-windows: cross-compile for windows/amd64
+build-windows:
+	GOOS=windows GOARCH=amd64 go build $(RELEASE_FLAGS) -o skc.exe $(CMD_PKG)
+	@echo "Size: $$(du -h skc.exe | cut -f1)"
 
 ## test: run unit tests and shell test suites
 test: test-unit test-shell
@@ -61,7 +67,7 @@ lint: vet
 		echo "Running golangci-lint..."; \
 		golangci-lint run; \
 	else \
-		echo "golangci-lint not installed, skipping (install: https://golangci-lint.run/usage/install/)"; \
+		echo "golangci-lint not installed, skipping"; \
 	fi
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		echo "Running shellcheck..."; \
@@ -72,7 +78,7 @@ lint: vet
 
 ## clean: remove build artifacts and coverage files
 clean:
-	rm -f $(BINARY) $(COVER_OUT) $(COVER_HTML)
+	rm -f $(BINARY) skc.exe $(COVER_OUT) $(COVER_HTML)
 	rm -rf dist/
 
 ## install: install skc into $(INSTALL_DIR)
