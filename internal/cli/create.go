@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"skc/internal/sshkey"
-	"skc/internal/ui"
+	"github.com/martineoficial/skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/ui"
 )
 
 // keyTypeOptions are the key types offered by `skc create`.

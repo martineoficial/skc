@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
-	"skc/internal/sshkey"
-	"skc/internal/ui"
+	"github.com/martineoficial/skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/ui"
 )
 
 // defaultTestHost is the default target for `skc test`.

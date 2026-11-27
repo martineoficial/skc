@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/sshkey"
 )
 
 func runList(stdin io.Reader, args []string, stdout, stderr io.Writer) int {

@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"skc/internal/app"
+	"github.com/martineoficial/skc/internal/app"
 )
 
 func main() {

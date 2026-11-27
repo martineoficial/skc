@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
-	"skc/internal/deps"
-	"skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/deps"
+	"github.com/martineoficial/skc/internal/sshkey"
 )
 
 // Exit codes used throughout the CLI.

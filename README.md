@@ -13,22 +13,28 @@ for build and test instructions.
 
 ## Requirements
 
-- Go 1.21+ (for building from source)
+- Go 1.21+ (for building from source or `go install`)
 - `ssh-keygen` and `ssh` in `PATH` (required at runtime)
 - `git` in `PATH` (optional, only for identity sync)
 
 ## Install
 
+### With `go install` (recommended)
+
+```bash
+go install github.com/martineoficial/skc/cmd/skc@latest
+```
+
+This installs `skc` into `$GOBIN` (or `$GOPATH/bin`). Make sure that
+directory is in your `PATH`.
+
 ### From source
 
 ```bash
-git clone <repo-url> skc
+git clone https://github.com/martineoficial/skc skc
 cd skc
 make install
 ```
-
-This builds the binary and installs it to `$GOBIN` (or `$GOPATH/bin` if
-`GOBIN` is unset). Make sure that directory is in your `PATH`.
 
 ### Build locally without installing
 

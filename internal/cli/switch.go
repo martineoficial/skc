@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"io"
 
-	"skc/internal/gitcfg"
-	"skc/internal/sshconfig"
-	"skc/internal/sshkey"
-	"skc/internal/ui"
+	"github.com/martineoficial/skc/internal/gitcfg"
+	"github.com/martineoficial/skc/internal/sshconfig"
+	"github.com/martineoficial/skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/ui"
 )
 
 // switchPlan holds the collected inputs for a switch operation.

@@ -4,7 +4,7 @@ package app
 import (
 	"os"
 
-	"skc/internal/cli"
+	"github.com/martineoficial/skc/internal/cli"
 )
 
 // Run is the top-level entry point. It calls cli.Run with os.Stdin,

@@ -28,7 +28,7 @@ Requirements:
 Clone and build:
 
 ```bash
-git clone <repo-url> skc
+git clone https://github.com/martineoficial/skc skc
 cd skc
 make build
 ./skc help

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"io"
 
-	"skc/internal/sshkey"
-	"skc/internal/ui"
+	"github.com/martineoficial/skc/internal/sshkey"
+	"github.com/martineoficial/skc/internal/ui"
 )
 
 // changeAction enumerates the operations offered by `skc change`.
