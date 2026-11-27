@@ -138,7 +138,7 @@ func writeAtomic(path string, lines []string) error {
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
+	defer func() { _ = os.Remove(tmpPath) }()
 
 	if _, err := tmp.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
 		tmp.Close()

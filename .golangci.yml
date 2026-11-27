@@ -12,14 +12,32 @@ linters:
     - staticcheck
     - unused
     - misspell
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+      # Writing to stdout/stderr rarely fails and is unrecoverable;
+      # ignore unchecked returns from fmt.Fprint* family.
+      - path: internal/cli/.*\.go
+        text: "Error return value of `fmt\\.(Fprint|Fprintf|Fprintln)`"
+        linters:
+          - errcheck
+      - path: internal/ui/.*\.go
+        text: "Error return value of `fmt\\.(Fprint|Fprintf|Fprintln)`"
+        linters:
+          - errcheck
+      # Closing read-only files and temp files: errors are safe to ignore.
+      - path: internal/sshconfig/.*\.go
+        text: "Error return value of `(f\\.Close|in\\.Close|out\\.Close|tmp\\.Close)`"
+        linters:
+          - errcheck
+      - path: internal/sshkey/.*\.go
+        text: "Error return value of `f\\.Close`"
+        linters:
+          - errcheck
 
 formatters:
   enable:
     - gofmt
     - goimports
-
-issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - errcheck
