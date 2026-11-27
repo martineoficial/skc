@@ -40,7 +40,7 @@ func runList(_ io.Reader, args []string, stdout, stderr io.Writer) int {
 	for _, k := range keys {
 		fmt.Fprintf(stdout, "  %s\n", k.Path)
 		fmt.Fprintf(stdout, "    algorithm: %s\n", k.Algorithm)
-		fmt.Fprintf(stdout, "    format:    %s\n", k.Format)
+		fmt.Fprintf(stdout, "    format: %s\n", k.Format)
 	}
 	return exitOK
 }
