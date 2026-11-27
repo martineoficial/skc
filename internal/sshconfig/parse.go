@@ -66,20 +66,36 @@ func parseBlocks(lines []string) []HostBlock {
 
 	for i, raw := range lines {
 		keyword, value := splitDirective(raw)
-
-		switch strings.ToLower(keyword) {
-		case "host":
+		if strings.EqualFold(keyword, "host") {
 			flush(i)
 			current = &HostBlock{Pattern: value, StartLine: i}
-		case "identityfile":
-			if current != nil && current.IdentityFile == "" {
-				current.IdentityFile = value
-			}
+			continue
 		}
+		applyDirective(current, keyword, value)
 	}
 	flush(len(lines))
 
 	return blocks
+}
+
+func applyDirective(block *HostBlock, keyword, value string) {
+	if block == nil {
+		return
+	}
+	switch strings.ToLower(keyword) {
+	case "hostname":
+		if block.HostName == "" {
+			block.HostName = value
+		}
+	case "user":
+		if block.User == "" {
+			block.User = value
+		}
+	case "identityfile":
+		if block.IdentityFile == "" {
+			block.IdentityFile = value
+		}
+	}
 }
 
 // splitDirective returns the first token (the keyword) and the rest of the
@@ -91,7 +107,6 @@ func splitDirective(line string) (string, string) {
 	if line == "" || strings.HasPrefix(line, "#") {
 		return "", ""
 	}
-	// Strip inline comments (naive: first '#' preceded by whitespace).
 	if idx := strings.Index(line, " #"); idx >= 0 {
 		line = strings.TrimSpace(line[:idx])
 	}

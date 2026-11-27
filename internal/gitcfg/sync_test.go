@@ -2,6 +2,7 @@ package gitcfg
 
 import (
 	"os/exec"
+	"path/filepath"
 	"testing"
 )
 
@@ -16,6 +17,7 @@ func setupFakeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
 	return home
 }
 

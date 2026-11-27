@@ -17,12 +17,15 @@ type switchPlan struct {
 	ConfigPath string
 	Block      sshconfig.HostBlock
 	NewKey     sshkey.KeyInfo
+	IsNew      bool
 }
 
 func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("switch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = flagUsage(stderr, "switch", args)
+	add := fs.Bool("add", false, "create a new Host block even if others exist")
+	pattern := fs.String("pattern", "", "pattern for the new Host block (used with --add)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
@@ -36,17 +39,11 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
-	if len(cfg.Blocks) == 0 {
-		fmt.Fprintf(stdout, "No Host blocks found in %s.\n", cfg.Path)
-		return exitOK
-	}
-
 	keys, err := sshkey.ListPrivateKeys()
 	if err != nil {
 		cmdError(stderr, "switch", err)
 		return exitError
 	}
-
 	if len(keys) == 0 {
 		fmt.Fprintln(stdout, "No private keys found in ~/.ssh.")
 		return exitOK
@@ -54,10 +51,14 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 
 	p := ui.NewPrompter(stdin, stdout)
 
-	block, err := selectHostBlock(p, cfg.Blocks)
+	block, isNew, aborted, err := resolveSwitchBlock(p, stdout, cfg, *add, *pattern)
 	if err != nil {
 		cmdError(stderr, "switch", err)
 		return exitError
+	}
+	if aborted {
+		fmt.Fprintln(stdout, "Aborted.")
+		return exitOK
 	}
 
 	key, err := selectKey(p, keys)
@@ -70,8 +71,8 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		ConfigPath: cfg.Path,
 		Block:      block,
 		NewKey:     key,
+		IsNew:      isNew,
 	}
-
 	printSwitchPlan(stdout, plan)
 
 	confirmed, err := p.AskYesNo("Proceed?", true)
@@ -84,14 +85,59 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	}
 
-	result, err := sshconfig.WriteIdentityFile(sshconfig.WriteOptions{
-		ConfigPath: plan.ConfigPath,
-		Block:      plan.Block,
-		NewKeyPath: plan.NewKey.Path,
-	})
-	if err != nil {
+	if err := applySwitchPlan(stdout, stderr, plan); err != nil {
 		cmdError(stderr, "switch", err)
 		return exitError
+	}
+
+	maybeSyncGitIdentity(p, stdout, stderr)
+
+	return exitOK
+}
+
+func resolveSwitchBlock(p *ui.Prompter, stdout io.Writer, cfg *sshconfig.Config, add bool, presetPattern string) (sshconfig.HostBlock, bool, bool, error) {
+	if add {
+		block, err := collectNewHostBlock(p, presetPattern)
+		return block, true, false, err
+	}
+	if len(cfg.Blocks) == 0 {
+		fmt.Fprintf(stdout, "No Host blocks found in %s.\n", cfg.Path)
+		create, err := p.AskYesNo("Create a new Host block?", true)
+		if err != nil {
+			return sshconfig.HostBlock{}, false, false, err
+		}
+		if !create {
+			return sshconfig.HostBlock{}, false, true, nil
+		}
+		block, err := collectNewHostBlock(p, presetPattern)
+		return block, true, false, err
+	}
+	block, err := selectHostBlock(p, cfg.Blocks)
+	return block, false, false, err
+}
+
+func applySwitchPlan(stdout, stderr io.Writer, plan switchPlan) error {
+	var (
+		result sshconfig.WriteResult
+		err    error
+	)
+	if plan.IsNew {
+		result, err = sshconfig.AppendHostBlock(sshconfig.AppendOptions{
+			ConfigPath:   plan.ConfigPath,
+			Pattern:      plan.Block.Pattern,
+			HostName:     plan.Block.HostName,
+			User:         plan.Block.User,
+			IdentityFile: plan.NewKey.Path,
+		})
+	} else {
+		result, err = sshconfig.WriteIdentityFile(sshconfig.WriteOptions{
+			ConfigPath: plan.ConfigPath,
+			Block:      plan.Block,
+			NewKeyPath: plan.NewKey.Path,
+		})
+	}
+	if err != nil {
+		return err
 	}
 
 	printWriteResult(stdout, stderr, result, plan)
@@ -103,10 +149,28 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintln(stdout, "Verified: ssh -G reports the new identity.")
 	}
+	return nil
+}
 
-	maybeSyncGitIdentity(p, stdout, stderr)
-
-	return exitOK
+// collectNewHostBlock prompts for the fields of a new Host block.
+func collectNewHostBlock(p *ui.Prompter, presetPattern string) (sshconfig.HostBlock, error) {
+	pattern := presetPattern
+	if pattern == "" {
+		var err error
+		pattern, err = p.AskString("Host pattern", "github.com")
+		if err != nil {
+			return sshconfig.HostBlock{}, err
+		}
+	}
+	hostName, err := p.AskString("HostName", pattern)
+	if err != nil {
+		return sshconfig.HostBlock{}, err
+	}
+	user, err := p.AskString("User", "git")
+	if err != nil {
+		return sshconfig.HostBlock{}, err
+	}
+	return sshconfig.HostBlock{Pattern: pattern, HostName: hostName, User: user}, nil
 }
 
 // selectHostBlock prompts the user to choose a Host block from the config.
@@ -133,9 +197,14 @@ func printSwitchPlan(w io.Writer, plan switchPlan) {
 	if current == "" {
 		current = "<none>"
 	}
+	action := "update"
+	if plan.IsNew {
+		action = "create"
+	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Summary:")
 	fmt.Fprintf(w, "  config:           %s\n", plan.ConfigPath)
+	fmt.Fprintf(w, "  action:           %s Host block\n", action)
 	fmt.Fprintf(w, "  host:             %s\n", plan.Block.Pattern)
 	fmt.Fprintf(w, "  current identity: %s\n", current)
 	fmt.Fprintf(w, "  new identity:     %s\n", plan.NewKey.Path)

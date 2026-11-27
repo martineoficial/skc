@@ -4,8 +4,12 @@ package sshconfig
 // HostBlock represents a single "Host <pattern>" section of the SSH config.
 type HostBlock struct {
 	// Pattern is the value after "Host " on the header line (may contain
-	// multiple space-separated patterns, e.g. "github.com gh".
+	// multiple space-separated patterns, e.g. "github.com gh").
 	Pattern string
+	// HostName is the value of the HostName directive, or "" if absent.
+	HostName string
+	// User is the value of the User directive, or "" if absent.
+	User string
 	// IdentityFile is the value of the first IdentityFile directive found
 	// in this block, or "" if none is present.
 	IdentityFile string

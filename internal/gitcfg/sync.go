@@ -21,9 +21,9 @@ func GetGlobal(key string) (string, error) {
 		return "", fmt.Errorf("key is required")
 	}
 	cmd := exec.Command("git", "config", "--global", "--get", key)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
 
 	err := cmd.Run()
 	if err != nil {
@@ -31,9 +31,9 @@ func GetGlobal(key string) (string, error) {
 			// exit 1 from `git config --get` means "key not set"
 			return "", nil
 		}
-		return "", fmt.Errorf("git config --get %s: %v: %s", key, err, strings.TrimSpace(buf.String()))
+		return "", fmt.Errorf("git config --get %s: %w: %s", key, err, strings.TrimSpace(stderr.String()))
 	}
-	return strings.TrimSpace(buf.String()), nil
+	return strings.TrimSpace(stdout.String()), nil
 }
 
 // SetGlobal writes a global git config key, replacing any existing entries
@@ -47,11 +47,10 @@ func SetGlobal(key, value string) error {
 	}
 
 	cmd := exec.Command("git", "config", "--global", "--replace-all", key, value)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("git config --global --replace-all %s: %v: %s", key, err, strings.TrimSpace(buf.String()))
+		return fmt.Errorf("git config --global --replace-all %s: %w: %s", key, err, strings.TrimSpace(stderr.String()))
 	}
 
 	got, err := GetGlobal(key)

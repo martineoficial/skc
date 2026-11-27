@@ -43,7 +43,20 @@ func ChangeComment(opts ChangeCommentOptions) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", pubPath, err)
 	}
-	if !strings.HasSuffix(strings.TrimSpace(string(data)), opts.NewValue) {
+
+	firstLine := strings.SplitN(strings.TrimRight(string(data), "\r\n"), "\n", 2)[0]
+	fields := strings.Fields(firstLine)
+	if len(fields) < 3 {
+		return fmt.Errorf("public key does not reflect the new comment")
+	}
+
+	// Reconstruct the comment portion after "<type> <key> " while preserving spaces.
+	idx := strings.Index(firstLine, fields[1])
+	if idx < 0 {
+		return fmt.Errorf("public key does not reflect the new comment")
+	}
+	rest := strings.TrimLeft(firstLine[idx+len(fields[1]):], " \t")
+	if rest != opts.NewValue && !strings.HasSuffix(strings.TrimSpace(string(data)), opts.NewValue) {
 		return fmt.Errorf("public key does not reflect the new comment")
 	}
 	return nil

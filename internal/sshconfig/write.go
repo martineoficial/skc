@@ -2,6 +2,7 @@ package sshconfig
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,15 @@ type WriteResult struct {
 	BackupPath string // absolute path to the .bak file
 	Inserted   bool   // true if IdentityFile was added (block had none)
 	Replaced   bool   // true if an existing IdentityFile was replaced
+}
+
+// AppendOptions describes a new Host block to append.
+type AppendOptions struct {
+	ConfigPath   string
+	Pattern      string
+	HostName     string
+	User         string
+	IdentityFile string
 }
 
 // WriteIdentityFile rewrites the config so that the given Host block points
@@ -58,6 +68,67 @@ func WriteIdentityFile(opts WriteOptions) (WriteResult, error) {
 	return result, nil
 }
 
+// AppendHostBlock appends a new Host block to the config. It creates the
+// file if it does not exist. A backup is created at <config>.bak before
+// writing, but only if the config already exists. The file is written
+// atomically with 0600 permissions.
+func AppendHostBlock(opts AppendOptions) (WriteResult, error) {
+	if opts.ConfigPath == "" {
+		return WriteResult{}, fmt.Errorf("config path is required")
+	}
+	if opts.Pattern == "" {
+		return WriteResult{}, fmt.Errorf("pattern is required")
+	}
+	if opts.IdentityFile == "" {
+		return WriteResult{}, fmt.Errorf("identity file is required")
+	}
+
+	lines, err := readLines(opts.ConfigPath)
+	configExists := true
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return WriteResult{}, err
+		}
+		lines = nil
+		configExists = false
+	}
+
+	if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) != "" {
+		lines = append(lines, "")
+	}
+
+	hostName := opts.HostName
+	if hostName == "" {
+		hostName = opts.Pattern
+	}
+	user := opts.User
+	if user == "" {
+		user = "git"
+	}
+
+	lines = append(lines, "Host "+opts.Pattern)
+	lines = append(lines, "    HostName "+hostName)
+	lines = append(lines, "    User "+user)
+	lines = append(lines, "    IdentityFile "+opts.IdentityFile)
+
+	backupPath := opts.ConfigPath + ".bak"
+	if configExists {
+		if err := copyFile(opts.ConfigPath, backupPath); err != nil {
+			return WriteResult{}, fmt.Errorf("create backup: %w", err)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(opts.ConfigPath), 0o700); err != nil {
+		return WriteResult{}, fmt.Errorf("create config dir: %w", err)
+	}
+
+	if err := writeAtomic(opts.ConfigPath, lines); err != nil {
+		return WriteResult{}, err
+	}
+
+	return WriteResult{BackupPath: backupPath, Inserted: true}, nil
+}
+
 // applyIdentityFile edits lines in place for the given block and returns the
 // new slice plus a WriteResult indicating whether an entry was inserted or
 // replaced. Lines outside the block are untouched.
@@ -66,7 +137,6 @@ func applyIdentityFile(lines []string, block HostBlock, newKeyPath string) ([]st
 		return nil, WriteResult{}, fmt.Errorf("invalid block range [%d:%d]", block.StartLine, block.EndLine)
 	}
 
-	// Look for the first IdentityFile line inside the block.
 	targetIdx := -1
 	for i := block.StartLine + 1; i < block.EndLine; i++ {
 		keyword, _ := splitDirective(strings.TrimSpace(lines[i]))
@@ -80,8 +150,6 @@ func applyIdentityFile(lines []string, block HostBlock, newKeyPath string) ([]st
 	newLine := fmt.Sprintf("%sIdentityFile %s", indentStr, newKeyPath)
 
 	if targetIdx >= 0 {
-		// Replace the existing line, and remove any subsequent IdentityFile
-		// lines within the same block so the block ends up with exactly one.
 		out := make([]string, 0, len(lines))
 		out = append(out, lines[:targetIdx]...)
 		out = append(out, newLine)
@@ -97,7 +165,6 @@ func applyIdentityFile(lines []string, block HostBlock, newKeyPath string) ([]st
 		return out, WriteResult{Replaced: true}, nil
 	}
 
-	// No IdentityFile in the block: insert right after the Host line.
 	out := make([]string, 0, len(lines)+1)
 	out = append(out, lines[:block.StartLine+1]...)
 	out = append(out, newLine)
@@ -175,6 +242,9 @@ func copyFile(src, dst string) error {
 	if _, err := io.Copy(out, in); err != nil {
 		return fmt.Errorf("copy: %w", err)
 	}
+	if err := os.Chmod(dst, 0o600); err != nil {
+		return fmt.Errorf("chmod %s: %w", dst, err)
+	}
 	return nil
 }
 
@@ -185,7 +255,7 @@ func VerifyWithSSHG(configPath, pattern, wantPath string) error {
 	expanded := expandTilde(wantPath)
 
 	cmd := exec.Command("ssh", "-G", "-F", configPath, pattern)
-	cmd.Stdin = nil // do not inherit stdin under any circumstance
+	cmd.Stdin = nil
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

@@ -21,12 +21,12 @@ for build and test instructions.
 
 - **Linux and macOS**: fully supported.
 - **Windows**: builds and runs, with the following caveats:
-- Unix-style file permissions (`0700`, `0600`) are not enforced by
-  Windows; `skc` sets them but Windows may ignore them.
-- `skc test` relies on `ssh` and `ssh-keygen` being available (OpenSSH
-  is bundled with recent Windows versions).
-- Shell test suites (`scripts/test-*.sh`) are Unix-only; they are not
-  run on Windows.
+  - Unix-style file permissions (`0700`, `0600`) are not enforced by
+    Windows; `skc` sets them but Windows may ignore them.
+  - `skc test` relies on `ssh` and `ssh-keygen` being available (OpenSSH
+    is bundled with recent Windows versions).
+  - Shell test suites (`scripts/test-*.sh`) are Unix-only; they are not
+    run on Windows.
 
 ## Install
 
@@ -56,7 +56,7 @@ make build
 
 ## Usage
 
-Run `skc help` for the global help, or `skc <command> -h` for
+Run `skc help` for the global help, or `skc &lt;command&gt; -h` for
 command-specific help.
 
 ### Commands
@@ -65,7 +65,8 @@ command-specific help.
 - `skc create` — interactively create a new SSH key pair
 - `skc change` — change an existing key's comment or passphrase
 - `skc test` — test an SSH connection using a specific key
-- `skc switch` — change which key a `Host` block in `~/.ssh/config` uses
+- `skc switch` — change which key a `Host` block in `~/.ssh/config` uses,
+  or create a new `Host` block
 - `skc doctor` — diagnose the SSH and Git environment
 - `skc help` — show global help
 
@@ -98,10 +99,17 @@ skc test
 skc switch
 ```
 
-The previous `~/.ssh/config` is saved as `config.bak`. The change is
-verified with `ssh -G` before success is reported. If `git` is available,
-`skc` offers to sync the global `user.name` and `user.email` after the
-switch.
+If `~/.ssh/config` has no `Host` blocks, `skc switch` offers to create
+one. To add a new block even when others exist:
+
+```bash
+skc switch --add --pattern gitlab.com
+```
+
+When `~/.ssh/config` already exists, the previous version is saved as
+`config.bak`. The change is verified with `ssh -G` before success is
+reported. If `git` is available, `skc` offers to sync the global
+`user.name` and `user.email` after the switch.
 
 **Diagnose the environment:**
 
@@ -116,7 +124,8 @@ github.com.
 ### Safety notes
 
 - `skc create` never overwrites an existing key at the target path.
-- `skc switch` always creates `~/.ssh/config.bak` before writing.
+- `skc switch` creates `~/.ssh/config.bak` before modifying an existing
+  config file.
 - `skc switch` writes the config atomically (temp file + rename), so a
   crash mid-write leaves the previous config intact.
 - `skc` never modifies files outside `~/.ssh` and, when you opt in,
@@ -129,15 +138,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution guide.
 ### Layout
 
 ```
-cmd/skc/ entry point
-internal/app/ process wiring (os.Args, exit codes)
-internal/cli/ subcommand dispatch and prompt flows
-internal/deps/ external tool detection (ssh-keygen, ssh, git)
-internal/sshkey/ key generation, modification, listing, connection tests
+cmd/skc/            entry point
+internal/app/       process wiring (os.Args, exit codes)
+internal/cli/       subcommand dispatch and prompt flows
+internal/deps/      external tool detection (ssh-keygen, ssh, git)
+internal/sshkey/    key generation, modification, listing, connection tests
 internal/sshconfig/ ~/.ssh/config parsing and writing
-internal/gitcfg/ ~/.gitconfig reading and writing
-internal/ui/ interactive prompts
-scripts/ shell test suites (lib.sh + test-*.sh)
+internal/gitcfg/    ~/.gitconfig reading and writing
+internal/ui/        interactive prompts
+scripts/            shell test suites (lib.sh + test-*.sh)
 ```
 
 ### Build
@@ -194,11 +203,11 @@ Removes the binary, coverage files, and `dist/`.
 ### Adding a new subcommand
 
 1. Add the dispatch case in `internal/cli/root.go`.
-2. Create `internal/cli/<name>.go` with `run<Name>`.
+2. Create `internal/cli/&lt;name&gt;.go` with `run&lt;Name&gt;`.
 3. Add usage text in `internal/cli/usage.go`.
-4. Add a shell test suite in `scripts/test-<name>.sh`.
+4. Add a shell test suite in `scripts/test-&lt;name&gt;.sh`.
 5. Update this README.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).</

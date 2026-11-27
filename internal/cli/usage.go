@@ -106,20 +106,26 @@ Examples:
 }
 
 func printSwitchUsage(w io.Writer) {
-	fmt.Fprintln(w, `Usage: skc switch
+	fmt.Fprintln(w, `Usage: skc switch [--add] [--pattern NAME]
 
-Change the IdentityFile associated with a Host block in ~/.ssh/config.
+Change the IdentityFile associated with a Host block in ~/.ssh/config,
+or create a new Host block.
 
 Prompts for:
-  - which Host block to edit
+  - which Host block to edit (or fields for a new one)
   - which private key to associate
+
+Flags:
+  --add               Create a new Host block even if others exist
+  --pattern NAME      Pattern for the new Host block (used with --add)
 
 The previous config is saved as config.bak. The change is verified with
 ssh -G before reporting success. If git is available, offers to sync
 the global user.name and user.email after the switch.
 
 Examples:
-  skc switch`)
+  skc switch
+  skc switch --add --pattern gitlab.com`)
 }
 
 func printDoctorUsage(w io.Writer) {

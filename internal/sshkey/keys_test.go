@@ -126,6 +126,9 @@ func TestDirStatus_String(t *testing.T) {
 
 func TestListPrivateKeys_EmptyDir(t *testing.T) {
 	setupFakeHome(t)
+	if _, err := EnsureSSHDir(); err != nil {
+		t.Fatalf("EnsureSSHDir: %v", err)
+	}
 	keys, err := ListPrivateKeys()
 	if err != nil {
 		t.Fatalf("ListPrivateKeys: %v", err)
@@ -288,6 +291,35 @@ func TestDetectAlgorithm(t *testing.T) {
 	// Missing file → unknown
 	if got := detectAlgorithm(filepath.Join(dir, "missing")); got != "unknown" {
 		t.Errorf("missing file: got %q, want unknown", got)
+	}
+}
+
+func TestExpandPath(t *testing.T) {
+	home := setupFakeHome(t)
+	gotTilde, err := ExpandPath("~")
+	if err != nil {
+		t.Fatalf("ExpandPath(~): %v", err)
+	}
+	if gotTilde != home {
+		t.Fatalf("got %q, want %q", gotTilde, home)
+	}
+
+	gotSub, err := ExpandPath("~/.ssh/id_ed25519")
+	if err != nil {
+		t.Fatalf("ExpandPath(~/.ssh/id_ed25519): %v", err)
+	}
+	wantSub := filepath.Join(home, ".ssh", "id_ed25519")
+	if gotSub != wantSub {
+		t.Fatalf("got %q, want %q", gotSub, wantSub)
+	}
+
+	absPath := "/tmp/custom_key"
+	gotAbs, err := ExpandPath(absPath)
+	if err != nil {
+		t.Fatalf("ExpandPath(%q): %v", absPath, err)
+	}
+	if gotAbs != absPath {
+		t.Fatalf("got %q, want %q", gotAbs, absPath)
 	}
 }
 

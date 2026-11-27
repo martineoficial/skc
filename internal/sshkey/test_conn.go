@@ -2,16 +2,18 @@ package sshkey
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // TestConnectionOptions describes a connection test.
 type TestConnectionOptions struct {
 	KeyPath string // absolute path to the private key
 	Host    string // e.g. "git@github.com"
-	Timeout int    // seconds; 0 defaults to 5
+	Timeout int    // seconds; <= 0 defaults to 5
 }
 
 // TestConnectionResult holds the outcome of a connection test.
@@ -32,9 +34,12 @@ func TestConnection(opts TestConnectionOptions) (TestConnectionResult, error) {
 		return TestConnectionResult{}, fmt.Errorf("host is required")
 	}
 	timeout := opts.Timeout
-	if timeout == 0 {
+	if timeout <= 0 {
 		timeout = 5
 	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout+5)*time.Second)
+	defer cancel()
 
 	args := []string{
 		"-T",
@@ -46,7 +51,7 @@ func TestConnection(opts TestConnectionOptions) (TestConnectionResult, error) {
 		opts.Host,
 	}
 
-	cmd := exec.Command("ssh", args...)
+	cmd := exec.CommandContext(ctx, "ssh", args...)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

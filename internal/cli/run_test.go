@@ -133,11 +133,21 @@ func TestRunTest_NoKeys(t *testing.T) {
 func TestRunSwitch_NoConfig(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	code, out := runWithInput(t, "", "switch")
+	// Create a fake key so the switch gets past the key check.
+	sshDir := home + "/.ssh"
+	if err := MkdirAllAndWrite(sshDir, "id_fake",
+		"-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n"); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	// Decline the "Create a new Host block?" prompt.
+	code, out := runWithInput(t, "n\n", "switch")
 	if code != exitOK {
 		t.Fatalf("exit = %d, want %d", code, exitOK)
 	}
 	if !strings.Contains(out, "No Host blocks found") {
+		t.Fatalf("got %q", out)
+	}
+	if !strings.Contains(out, "Aborted.") {
 		t.Fatalf("got %q", out)
 	}
 }
@@ -145,7 +155,7 @@ func TestRunSwitch_NoConfig(t *testing.T) {
 func TestRunSwitch_NoKeys(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	// Create config but no keys.
+	// Config exists but no keys: switch should stop at the key check.
 	if err := MkdirAllAndWrite(home+"/.ssh", "config",
 		"Host github.com\n    IdentityFile ~/.ssh/id_x\n"); err != nil {
 		t.Fatalf("setup: %v", err)

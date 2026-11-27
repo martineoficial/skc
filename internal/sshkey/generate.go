@@ -30,10 +30,12 @@ func Generate(opts GenerateOptions) error {
 		return fmt.Errorf("comment is required")
 	}
 
-	if _, err := os.Stat(opts.KeyPath); err == nil {
-		return fmt.Errorf("%s already exists", opts.KeyPath)
-	} else if !os.IsNotExist(err) {
-		return fmt.Errorf("stat %s: %w", opts.KeyPath, err)
+	for _, p := range []string{opts.KeyPath, opts.KeyPath + ".pub"} {
+		if _, err := os.Stat(p); err == nil {
+			return fmt.Errorf("%s already exists", p)
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("stat %s: %w", p, err)
+		}
 	}
 
 	args := []string{

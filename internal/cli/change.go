@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/martineoficial/skc/internal/sshkey"
 	"github.com/martineoficial/skc/internal/ui"
@@ -151,7 +152,7 @@ func collectChangePlan(p *ui.Prompter, key sshkey.KeyInfo) (changePlan, error) {
 		if err != nil {
 			return plan, err
 		}
-		if newComment == "" {
+		if strings.TrimSpace(newComment) == "" {
 			return plan, fmt.Errorf("new comment is required")
 		}
 		plan.NewVal = newComment

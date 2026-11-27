@@ -202,15 +202,17 @@ func maybeAddToAgent(plan createPlan, stdin io.Reader, stdout, stderr io.Writer)
 	fmt.Fprintln(stdout, "Key loaded into ssh-agent.")
 }
 
-// expandHome expands a leading "~/" to the user's home directory.
+// expandHome expands "~" or a leading "~/" to the user's home directory.
 func expandHome(path string) (string, error) {
-	if !strings.HasPrefix(path, "~/") {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
 		return path, nil
 	}
-	sshDir, err := sshkey.SSHDirPath()
+	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("resolve home directory: %w", err)
 	}
-	home := strings.TrimSuffix(sshDir, "/.ssh")
+	if path == "~" {
+		return home, nil
+	}
 	return filepath.Join(home, strings.TrimPrefix(path, "~/")), nil
 }

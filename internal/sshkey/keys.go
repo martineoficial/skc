@@ -204,15 +204,18 @@ func detectAlgorithm(pubPath string) string {
 	}
 }
 
-// ExpandPath replaces a leading "~/" with the user's home directory.
+// ExpandPath replaces a leading "~" or "~/" with the user's home directory.
 // Other paths are returned unchanged.
 func ExpandPath(path string) (string, error) {
-	if !strings.HasPrefix(path, "~/") {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
 		return path, nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home: %w", err)
+	}
+	if path == "~" {
+		return home, nil
 	}
 	return filepath.Join(home, strings.TrimPrefix(path, "~/")), nil
 }

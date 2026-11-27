@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// --- parseBlocks / splitDirective ---
-
 func TestParseBlocks_Empty(t *testing.T) {
 	got := parseBlocks(nil)
 	if len(got) != 0 {
@@ -37,7 +35,14 @@ func TestParseBlocks_SingleBlock(t *testing.T) {
 	}
 	got := parseBlocks(lines)
 	want := []HostBlock{
-		{Pattern: "github.com", IdentityFile: "~/.ssh/id_ed25519", StartLine: 0, EndLine: 4},
+		{
+			Pattern:      "github.com",
+			HostName:     "github.com",
+			User:         "git",
+			IdentityFile: "~/.ssh/id_ed25519",
+			StartLine:    0,
+			EndLine:      4,
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -56,8 +61,20 @@ func TestParseBlocks_TwoBlocks(t *testing.T) {
 	}
 	got := parseBlocks(lines)
 	want := []HostBlock{
-		{Pattern: "github-personal", IdentityFile: "~/.ssh/id_personal", StartLine: 0, EndLine: 4},
-		{Pattern: "github-work", IdentityFile: "~/.ssh/id_work", StartLine: 4, EndLine: 7},
+		{
+			Pattern:      "github-personal",
+			HostName:     "github.com",
+			IdentityFile: "~/.ssh/id_personal",
+			StartLine:    0,
+			EndLine:      4,
+		},
+		{
+			Pattern:      "github-work",
+			HostName:     "github.com",
+			IdentityFile: "~/.ssh/id_work",
+			StartLine:    4,
+			EndLine:      7,
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -72,7 +89,13 @@ func TestParseBlocks_BlockWithoutIdentityFile(t *testing.T) {
 	}
 	got := parseBlocks(lines)
 	want := []HostBlock{
-		{Pattern: "example", IdentityFile: "", StartLine: 0, EndLine: 3},
+		{
+			Pattern:  "example",
+			HostName: "example.com",
+			User:     "admin",
+			StartLine: 0,
+			EndLine:   3,
+		},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -243,7 +266,7 @@ func TestRead_ParsesFile(t *testing.T) {
 	if err := os.MkdirAll(sshDir, 0o700); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	content := "Host github.com\n    IdentityFile ~/.ssh/id_ed25519\n"
+	content := "Host github.com\n    HostName github.com\n    User git\n    IdentityFile ~/.ssh/id_ed25519\n"
 	if err := os.WriteFile(filepath.Join(sshDir, "config"), []byte(content), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -252,8 +275,8 @@ func TestRead_ParsesFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Read() error: %v", err)
 	}
-	if len(cfg.Lines) != 2 {
-		t.Fatalf("expected 2 lines, got %d: %+v", len(cfg.Lines), cfg.Lines)
+	if len(cfg.Lines) != 4 {
+		t.Fatalf("expected 4 lines, got %d: %+v", len(cfg.Lines), cfg.Lines)
 	}
 	if len(cfg.Blocks) != 1 {
 		t.Fatalf("expected 1 block, got %d", len(cfg.Blocks))
@@ -261,6 +284,12 @@ func TestRead_ParsesFile(t *testing.T) {
 	b := cfg.Blocks[0]
 	if b.Pattern != "github.com" {
 		t.Fatalf("Pattern = %q, want github.com", b.Pattern)
+	}
+	if b.HostName != "github.com" {
+		t.Fatalf("HostName = %q, want github.com", b.HostName)
+	}
+	if b.User != "git" {
+		t.Fatalf("User = %q, want git", b.User)
 	}
 	if b.IdentityFile != "~/.ssh/id_ed25519" {
 		t.Fatalf("IdentityFile = %q", b.IdentityFile)
