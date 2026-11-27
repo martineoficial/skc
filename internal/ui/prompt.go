@@ -3,6 +3,7 @@ package ui
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -74,7 +75,7 @@ func (p *Prompter) AskYesNo(label string, defaultYes bool) (bool, error) {
 // selected one. Empty input selects the first option.
 func (p *Prompter) AskChoice(label string, options []string) (int, error) {
 	if len(options) == 0 {
-		return 0, fmt.Errorf("AskChoice: no options provided")
+		return 0, errors.New("AskChoice: no options provided")
 	}
 
 	if label != "" {
@@ -83,7 +84,7 @@ func (p *Prompter) AskChoice(label string, options []string) (int, error) {
 	for i, opt := range options {
 		fmt.Fprintf(p.out, "  %d) %s\n", i+1, opt)
 	}
-	fmt.Fprintf(p.out, "Choice [1]: ")
+	fmt.Fprint(p.out, "Choice [1]: ")
 
 	line, err := p.readLine()
 	if err != nil {
@@ -101,7 +102,9 @@ func (p *Prompter) AskChoice(label string, options []string) (int, error) {
 	return n - 1, nil
 }
 
-// readLine reads a single line from the shared reader.
+// readLine reads a single line from the shared reader. A final line without
+// a trailing newline is returned normally; io.EOF is returned only when
+// there is no data left.
 func (p *Prompter) readLine() (string, error) {
 	line, err := p.in.ReadString('\n')
 	if err != nil && line == "" {

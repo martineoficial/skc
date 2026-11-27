@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -40,6 +41,17 @@ func TestAskString_EmptyUsesDefault(t *testing.T) {
 	}
 }
 
+func TestAskString_WhitespaceOnlyUsesDefault(t *testing.T) {
+	p, _ := newTestPrompter("   \n")
+	got, err := p.AskString("Name", "anonymous")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "anonymous" {
+		t.Fatalf("got %q, want anonymous", got)
+	}
+}
+
 func TestAskString_NoDefault(t *testing.T) {
 	p, out := newTestPrompter("value\n")
 	got, err := p.AskString("Key", "")
@@ -68,7 +80,7 @@ func TestAskString_TrimsWhitespace(t *testing.T) {
 func TestAskString_EOF(t *testing.T) {
 	p, _ := newTestPrompter("")
 	_, err := p.AskString("Name", "x")
-	if err != io.EOF {
+	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected io.EOF, got %v", err)
 	}
 }
@@ -76,7 +88,7 @@ func TestAskString_EOF(t *testing.T) {
 // --- AskYesNo ---
 
 func TestAskYesNo_Accepts(t *testing.T) {
-	cases := []string{"y\n", "yes\n", "Y\n", "YES\n", "Yes\n"}
+	cases := []string{"y\n", "yes\n", "Y\n", "YES\n", "Yes\n", "  y  \n"}
 	for _, in := range cases {
 		p, _ := newTestPrompter(in)
 		got, err := p.AskYesNo("Continue?", false)
@@ -90,7 +102,7 @@ func TestAskYesNo_Accepts(t *testing.T) {
 }
 
 func TestAskYesNo_Rejects(t *testing.T) {
-	cases := []string{"n\n", "no\n", "N\n", "NO\n", "No\n"}
+	cases := []string{"n\n", "no\n", "N\n", "NO\n", "No\n", "  n  \n"}
 	for _, in := range cases {
 		p, _ := newTestPrompter(in)
 		got, err := p.AskYesNo("Continue?", true)
@@ -139,7 +151,7 @@ func TestAskYesNo_Invalid(t *testing.T) {
 func TestAskYesNo_EOF(t *testing.T) {
 	p, _ := newTestPrompter("")
 	_, err := p.AskYesNo("Continue?", true)
-	if err != io.EOF {
+	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected io.EOF, got %v", err)
 	}
 }
@@ -173,15 +185,32 @@ func TestAskChoice_ValidChoice(t *testing.T) {
 
 func TestAskChoice_FirstAndLast(t *testing.T) {
 	p, _ := newTestPrompter("1\n")
-	idx, _ := p.AskChoice("Pick:", []string{"a", "b", "c"})
+	idx, err := p.AskChoice("Pick:", []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if idx != 0 {
 		t.Fatalf("got %d, want 0", idx)
 	}
 
 	p, _ = newTestPrompter("3\n")
-	idx, _ = p.AskChoice("Pick:", []string{"a", "b", "c"})
+	idx, err = p.AskChoice("Pick:", []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if idx != 2 {
 		t.Fatalf("got %d, want 2", idx)
+	}
+}
+
+func TestAskChoice_TrimsWhitespace(t *testing.T) {
+	p, _ := newTestPrompter("  2  \n")
+	idx, err := p.AskChoice("Pick:", []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if idx != 1 {
+		t.Fatalf("got %d, want 1", idx)
 	}
 }
 
@@ -234,7 +263,7 @@ func TestAskChoice_EmptyOptions(t *testing.T) {
 func TestAskChoice_EOF(t *testing.T) {
 	p, _ := newTestPrompter("")
 	_, err := p.AskChoice("Pick:", []string{"a"})
-	if err != io.EOF {
+	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected io.EOF, got %v", err)
 	}
 }
@@ -247,6 +276,17 @@ func TestAskChoice_PrintsOptions(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("output missing %q: %q", want, s)
 		}
+	}
+}
+
+func TestAskChoice_EmptyLabelOmitted(t *testing.T) {
+	p, out := newTestPrompter("1\n")
+	_, _ = p.AskChoice("", []string{"alpha"})
+	if strings.HasPrefix(out.String(), "\n") {
+		t.Fatalf("empty label should not print a blank line: %q", out.String())
+	}
+	if !strings.HasPrefix(out.String(), "  1) alpha") {
+		t.Fatalf("output should start with the first option: %q", out.String())
 	}
 }
 
@@ -275,7 +315,7 @@ func TestReadLine_NoTrailingNewline(t *testing.T) {
 
 	// Next read should return EOF.
 	_, err = p.readLine()
-	if err != io.EOF {
+	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected io.EOF, got %v", err)
 	}
 }

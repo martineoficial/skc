@@ -1,11 +1,17 @@
 package sshkey
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
+)
+
+var (
+	errKeyPathRequired = errors.New("key path is required")
+	errCommentMismatch = errors.New("public key does not reflect the new comment")
 )
 
 // ChangeCommentOptions describes how to change the comment of a key.
@@ -19,12 +25,16 @@ type ChangeCommentOptions struct {
 
 // ChangeComment rewrites the comment of the given private key file using
 // ssh-keygen -c. It verifies that the public file reflects the new comment.
+// Note: ssh-keygen -c does not support keys in legacy PEM format.
 func ChangeComment(opts ChangeCommentOptions) error {
 	if opts.KeyPath == "" {
-		return fmt.Errorf("key path is required")
+		return errKeyPathRequired
 	}
 	if opts.NewValue == "" {
-		return fmt.Errorf("new comment is required")
+		return errors.New("new comment is required")
+	}
+	if strings.ContainsAny(opts.NewValue, "\r\n") {
+		return errors.New("comment must be a single line")
 	}
 	if _, err := os.Stat(opts.KeyPath); err != nil {
 		return fmt.Errorf("stat %s: %w", opts.KeyPath, err)
@@ -44,20 +54,11 @@ func ChangeComment(opts ChangeCommentOptions) error {
 		return fmt.Errorf("read %s: %w", pubPath, err)
 	}
 
+	// Public key line format: "<type> <base64> <comment>".
 	firstLine := strings.SplitN(strings.TrimRight(string(data), "\r\n"), "\n", 2)[0]
-	fields := strings.Fields(firstLine)
-	if len(fields) < 3 {
-		return fmt.Errorf("public key does not reflect the new comment")
-	}
-
-	// Reconstruct the comment portion after "<type> <key> " while preserving spaces.
-	idx := strings.Index(firstLine, fields[1])
-	if idx < 0 {
-		return fmt.Errorf("public key does not reflect the new comment")
-	}
-	rest := strings.TrimLeft(firstLine[idx+len(fields[1]):], " \t")
-	if rest != opts.NewValue && !strings.HasSuffix(strings.TrimSpace(string(data)), opts.NewValue) {
-		return fmt.Errorf("public key does not reflect the new comment")
+	parts := strings.SplitN(strings.TrimSpace(firstLine), " ", 3)
+	if len(parts) < 3 || strings.TrimSpace(parts[2]) != opts.NewValue {
+		return errCommentMismatch
 	}
 	return nil
 }
@@ -75,7 +76,7 @@ type ChangePassphraseOptions struct {
 // all through the provided stdin/stdout.
 func ChangePassphrase(opts ChangePassphraseOptions) error {
 	if opts.KeyPath == "" {
-		return fmt.Errorf("key path is required")
+		return errKeyPathRequired
 	}
 	if _, err := os.Stat(opts.KeyPath); err != nil {
 		return fmt.Errorf("stat %s: %w", opts.KeyPath, err)

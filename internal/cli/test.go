@@ -30,6 +30,10 @@ func runTest(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		}
 		return exitUsage
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "test: unexpected argument(s): %s\n", strings.Join(fs.Args(), " "))
+		return exitUsage
+	}
 
 	keys, err := sshkey.ListPrivateKeys()
 	if err != nil {
@@ -51,6 +55,11 @@ func runTest(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	}
 
 	host, err := p.AskString("Host to test", defaultTestHost)
+	if err != nil {
+		cmdError(stderr, "test", err)
+		return exitError
+	}
+	host, err = validateTestHost(host)
 	if err != nil {
 		cmdError(stderr, "test", err)
 		return exitError
@@ -81,12 +90,28 @@ func runTest(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
-	printTestResult(stdout, plan, result)
+	printTestResult(stdout, result)
 
 	if result.Success {
 		return exitOK
 	}
 	return exitError
+}
+
+// validateTestHost trims the host and rejects values that are empty,
+// contain whitespace, or start with '-' (which ssh would parse as an option).
+func validateTestHost(host string) (string, error) {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "", errors.New("host must not be empty")
+	}
+	if strings.HasPrefix(host, "-") {
+		return "", errors.New("host must not start with '-'")
+	}
+	if strings.ContainsAny(host, " \t\r\n") {
+		return "", errors.New("host must not contain whitespace")
+	}
+	return host, nil
 }
 
 // printTestPlan prints a human-readable summary of the test.
@@ -99,7 +124,7 @@ func printTestPlan(w io.Writer, plan testPlan) {
 }
 
 // printTestResult prints the outcome of the connection test.
-func printTestResult(w io.Writer, plan testPlan, result sshkey.TestConnectionResult) {
+func printTestResult(w io.Writer, result sshkey.TestConnectionResult) {
 	if result.Success {
 		fmt.Fprintln(w, "Result: SUCCESS")
 	} else {

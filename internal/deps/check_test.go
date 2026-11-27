@@ -1,7 +1,6 @@
 package deps
 
 import (
-	"os"
 	"os/exec"
 	"testing"
 )
@@ -17,7 +16,6 @@ func TestCheck_FindsGit(t *testing.T) {
 }
 
 func TestCheck_NoTools(t *testing.T) {
-	orig := os.Getenv("PATH")
 	t.Setenv("PATH", "")
 	r := Check()
 	if r.SSHKeygen != NotFound {
@@ -32,7 +30,27 @@ func TestCheck_NoTools(t *testing.T) {
 	if r.RequiredOK() {
 		t.Fatal("RequiredOK = true with empty PATH")
 	}
-	_ = orig
+}
+
+func TestResult_RequiredOK(t *testing.T) {
+	tests := []struct {
+		name string
+		r    Result
+		want bool
+	}{
+		{"all found", Result{SSHKeygen: Found, SSH: Found, Git: Found}, true},
+		{"git optional", Result{SSHKeygen: Found, SSH: Found, Git: NotFound}, true},
+		{"missing ssh-keygen", Result{SSHKeygen: NotFound, SSH: Found, Git: Found}, false},
+		{"missing ssh", Result{SSHKeygen: Found, SSH: NotFound, Git: Found}, false},
+		{"none found", Result{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.r.RequiredOK(); got != tt.want {
+				t.Errorf("RequiredOK() = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestStatus_String(t *testing.T) {

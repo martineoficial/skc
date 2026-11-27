@@ -3,7 +3,9 @@ package sshkey
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,6 +14,9 @@ import (
 
 // dirPerm is the permission required for the ~/.ssh directory.
 const dirPerm os.FileMode = 0o700
+
+// unknownValue is reported when a key's format or algorithm cannot be detected.
+const unknownValue = "unknown"
 
 // SSHDirPath returns the absolute path to the user's SSH directory (~/.ssh).
 // It does not create the directory and does not check whether it exists.
@@ -29,25 +34,20 @@ func SSHDirPath() (string, error) {
 // If the path exists as a directory with different permissions, it leaves
 // the permissions untouched (we do not silently change what the user set).
 func EnsureSSHDir() (string, error) {
-	dir, err := SSHDirPath()
+	dir, status, err := Stat()
 	if err != nil {
 		return "", err
 	}
-
-	info, statErr := os.Stat(dir)
-	switch {
-	case statErr == nil:
-		if !info.IsDir() {
-			return "", fmt.Errorf("%s exists but is not a directory", dir)
-		}
+	switch status {
+	case DirExists:
 		return dir, nil
-	case os.IsNotExist(statErr):
+	case DirMissing:
 		if err := os.MkdirAll(dir, dirPerm); err != nil {
 			return "", fmt.Errorf("create %s: %w", dir, err)
 		}
 		return dir, nil
 	default:
-		return "", fmt.Errorf("stat %s: %w", dir, statErr)
+		return "", fmt.Errorf("%s exists but is not a directory", dir)
 	}
 }
 
@@ -90,7 +90,7 @@ func Stat() (string, DirStatus, error) {
 			return dir, DirExists, nil
 		}
 		return dir, DirInvalid, nil
-	case os.IsNotExist(statErr):
+	case errors.Is(statErr, fs.ErrNotExist):
 		return dir, DirMissing, nil
 	default:
 		return dir, DirMissing, fmt.Errorf("stat %s: %w", dir, statErr)
@@ -100,7 +100,7 @@ func Stat() (string, DirStatus, error) {
 // KeyInfo describes a private key file found in the SSH directory.
 type KeyInfo struct {
 	Path      string // absolute path to the private key file
-	Format    string // file format: "OPENSSH", "RSA", "EC", "DSA", or "unknown"
+	Format    string // file format: "OPENSSH", "RSA", "EC", "DSA", "PKCS8", "ENCRYPTED" or "unknown"
 	Algorithm string // algorithm from the .pub file: "ed25519", "rsa", "ecdsa", or "unknown"
 }
 
@@ -146,9 +146,8 @@ func ListPrivateKeys() ([]KeyInfo, error) {
 	return keys, nil
 }
 
-// detectPrivateKey opens path, reads the first line, and reports whether it
-// looks like a PEM/OpenSSH private key. It returns the detected file format.
-func detectPrivateKey(path string) (string, bool) {
+// readFirstLine returns the first line of the file at path.
+func readFirstLine(path string) (string, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", false
@@ -159,12 +158,26 @@ func detectPrivateKey(path string) (string, bool) {
 	if !scanner.Scan() {
 		return "", false
 	}
-	first := scanner.Text()
+	return scanner.Text(), true
+}
+
+// detectPrivateKey reads the first line of path and reports whether it
+// looks like a PEM/OpenSSH private key. It returns the detected file format.
+func detectPrivateKey(path string) (string, bool) {
+	first, ok := readFirstLine(path)
+	if !ok {
+		return "", false
+	}
 
 	const begin = "-----BEGIN "
 	const end = " PRIVATE KEY-----"
 	if !strings.HasPrefix(first, begin) || !strings.HasSuffix(first, end) {
 		return "", false
+	}
+	// "-----BEGIN PRIVATE KEY-----" (unencrypted PKCS#8) has no type word
+	// between the markers, so begin and end share the space.
+	if len(first) < len(begin)+len(end) {
+		return "PKCS8", true
 	}
 	format := strings.TrimSuffix(strings.TrimPrefix(first, begin), end)
 	return format, true
@@ -174,17 +187,10 @@ func detectPrivateKey(path string) (string, bool) {
 // (ed25519, rsa, ecdsa, etc.) from the prefix of the first line.
 // Returns "unknown" if the file cannot be read or the prefix is unrecognized.
 func detectAlgorithm(pubPath string) string {
-	f, err := os.Open(pubPath)
-	if err != nil {
-		return "unknown"
+	first, ok := readFirstLine(pubPath)
+	if !ok {
+		return unknownValue
 	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	if !scanner.Scan() {
-		return "unknown"
-	}
-	first := scanner.Text()
 
 	switch {
 	case strings.HasPrefix(first, "ssh-ed25519 "):
@@ -200,7 +206,7 @@ func detectAlgorithm(pubPath string) string {
 	case strings.HasPrefix(first, "sk-ecdsa-sha2-nistp256@"):
 		return "sk-ecdsa"
 	default:
-		return "unknown"
+		return unknownValue
 	}
 }
 

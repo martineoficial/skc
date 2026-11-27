@@ -5,12 +5,27 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/martineoficial/skc/internal/deps"
 	"github.com/martineoficial/skc/internal/gitcfg"
 	"github.com/martineoficial/skc/internal/sshconfig"
 	"github.com/martineoficial/skc/internal/sshkey"
 )
+
+const (
+	doctorSSHDirName    = "~/.ssh"
+	doctorSSHConfigName = "~/.ssh/config"
+	doctorGitHubName    = "github.com connectivity"
+	doctorGitHubHost    = "github.com"
+	doctorGitHubTarget  = "git@github.com"
+	doctorIdentityLabel = "IdentityFile "
+	doctorHostLabel     = "Host "
+	doctorSwitchHint    = "run 'skc switch' to set one"
+)
+
+// testConnectionFn is a seam so tests can replace the network call.
+var testConnectionFn = sshkey.TestConnection
 
 // doctorLevel is the severity of a doctor check.
 type doctorLevel int
@@ -41,7 +56,7 @@ type doctorResult struct {
 	Hint   string
 }
 
-func runDoctor(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
+func runDoctor(_ io.Reader, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = flagUsage(stderr, "doctor", args)
@@ -49,6 +64,10 @@ func runDoctor(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
+		return exitUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "doctor: unexpected argument(s): %s\n", strings.Join(fs.Args(), " "))
 		return exitUsage
 	}
 
@@ -60,12 +79,8 @@ func runDoctor(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintln(stdout, "==========")
 	for _, r := range results {
 		fmt.Fprintf(stdout, "[%s] %s\n", r.Level, r.Name)
-		if r.Detail != "" {
-			fmt.Fprintf(stdout, "       %s\n", r.Detail)
-		}
-		if r.Hint != "" {
-			fmt.Fprintf(stdout, "       hint: %s\n", r.Hint)
-		}
+		printIndented(stdout, r.Detail, "")
+		printIndented(stdout, r.Hint, "hint: ")
 		switch r.Level {
 		case doctorFail:
 			failures++
@@ -86,33 +101,63 @@ func runDoctor(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
+// printIndented prints text under a result line, keeping multi-line output aligned.
+func printIndented(w io.Writer, text, prefix string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	for i, line := range strings.Split(text, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if i == 0 {
+			fmt.Fprintf(w, "       %s%s\n", prefix, line)
+			continue
+		}
+		fmt.Fprintf(w, "       %s%s\n", strings.Repeat(" ", len(prefix)), line)
+	}
+}
+
 // collectDoctorResults runs all checks and returns the results in order.
 func collectDoctorResults() []doctorResult {
+	tools := deps.Check()
+
+	// Read ~/.ssh/config once and share it between checks.
+	cfg, cfgErr := sshconfig.Read()
+	var blocks []sshconfig.HostBlock
+	if cfgErr == nil {
+		blocks = cfg.Blocks
+	}
+
 	var out []doctorResult
-	out = append(out, checkTools()...)
+	out = append(out, checkTools(tools)...)
 	out = append(out, checkSSHDir()...)
 	out = append(out, checkKeys()...)
-	out = append(out, checkSSHConfig()...)
-	out = append(out, checkGitIdentity()...)
-	out = append(out, checkGitHubConnectivity())
+	out = append(out, checkSSHConfig(blocks, cfgErr)...)
+	out = append(out, checkGitIdentity(tools.Git == deps.Found)...)
+	out = append(out, checkGitHubConnectivity(blocks, cfgErr))
 	return out
 }
 
-func checkTools() []doctorResult {
-	r := deps.Check()
-	var out []doctorResult
-	out = append(out, toolResult("ssh-keygen", r.SSHKeygen))
-	out = append(out, toolResult("ssh", r.SSH))
-	out = append(out, toolResult("git", r.Git))
-	return out
+func checkTools(r deps.Result) []doctorResult {
+	return []doctorResult{
+		toolResult("ssh-keygen", r.SSHKeygen, true),
+		toolResult("ssh", r.SSH, true),
+		toolResult("git", r.Git, false),
+	}
 }
 
-func toolResult(name string, s deps.Status) doctorResult {
+// toolResult reports a tool's availability. A missing required tool is a
+// failure; a missing optional tool is only a warning.
+func toolResult(name string, s deps.Status, required bool) doctorResult {
 	if s == deps.Found {
 		return doctorResult{Level: doctorOK, Name: "tool: " + name, Detail: "found"}
 	}
+	level := doctorWarn
+	if required {
+		level = doctorFail
+	}
 	return doctorResult{
-		Level:  doctorFail,
+		Level:  level,
 		Name:   "tool: " + name,
 		Detail: "not found in PATH",
 		Hint:   "install " + name + " and ensure it is in PATH",
@@ -124,24 +169,24 @@ func checkSSHDir() []doctorResult {
 	if err != nil {
 		return []doctorResult{{
 			Level:  doctorFail,
-			Name:   "~/.ssh",
+			Name:   doctorSSHDirName,
 			Detail: fmt.Sprintf("error: %v", err),
 		}}
 	}
 	switch status {
 	case sshkey.DirExists:
-		return []doctorResult{{Level: doctorOK, Name: "~/.ssh", Detail: dir}}
+		return []doctorResult{{Level: doctorOK, Name: doctorSSHDirName, Detail: dir}}
 	case sshkey.DirMissing:
 		return []doctorResult{{
 			Level:  doctorWarn,
-			Name:   "~/.ssh",
+			Name:   doctorSSHDirName,
 			Detail: "missing (" + dir + ")",
 			Hint:   "run 'skc create' to create it, or mkdir -p ~/.ssh && chmod 700 ~/.ssh",
 		}}
 	default:
 		return []doctorResult{{
 			Level:  doctorFail,
-			Name:   "~/.ssh",
+			Name:   doctorSSHDirName,
 			Detail: dir + " exists but is not a directory",
 			Hint:   "remove or rename the file at that path",
 		}}
@@ -161,10 +206,12 @@ func checkKeys() []doctorResult {
 		return []doctorResult{{
 			Level:  doctorWarn,
 			Name:   "private keys",
-			Detail: "none found in ~/.ssh",
+			Detail: "none found in " + doctorSSHDirName,
 			Hint:   "run 'skc create' to generate one",
 		}}
 	}
+
+	agentRunning := sshkey.AgentRunning()
 
 	var out []doctorResult
 	for _, k := range keys {
@@ -172,13 +219,13 @@ func checkKeys() []doctorResult {
 		level := doctorOK
 		hint := ""
 
-		if sshkey.AgentRunning() {
+		if agentRunning {
 			loaded, err := sshkey.IsKeyInAgent(k.Path)
 			switch {
 			case err != nil:
 				level = doctorWarn
-				detail += " — agent query failed"
-				hint = err.Error()
+				detail += " — agent query failed: " + err.Error()
+				hint = "check that ssh-agent is working (ssh-add -l)"
 			case loaded:
 				detail += " — loaded in ssh-agent"
 			default:
@@ -189,7 +236,7 @@ func checkKeys() []doctorResult {
 		} else {
 			level = doctorWarn
 			detail += " — ssh-agent not running"
-			hint = "run: eval $(ssh-agent -s) && ssh-add " + k.Path
+			hint = "start ssh-agent, then run: ssh-add " + k.Path
 		}
 
 		out = append(out, doctorResult{Level: level, Name: "key: " + k.Path, Detail: detail, Hint: hint})
@@ -197,70 +244,72 @@ func checkKeys() []doctorResult {
 	return out
 }
 
-func checkSSHConfig() []doctorResult {
-	cfg, err := sshconfig.Read()
-	if err != nil {
+func checkSSHConfig(blocks []sshconfig.HostBlock, readErr error) []doctorResult {
+	if readErr != nil {
 		return []doctorResult{{
 			Level:  doctorFail,
-			Name:   "~/.ssh/config",
-			Detail: fmt.Sprintf("error: %v", err),
+			Name:   doctorSSHConfigName,
+			Detail: fmt.Sprintf("error: %v", readErr),
 		}}
 	}
-	if len(cfg.Blocks) == 0 {
+	if len(blocks) == 0 {
 		return []doctorResult{{
 			Level:  doctorWarn,
-			Name:   "~/.ssh/config",
+			Name:   doctorSSHConfigName,
 			Detail: "no Host blocks found",
 			Hint:   "add a Host block or run 'skc switch' to create one",
 		}}
 	}
 
-	var out []doctorResult
-	out = append(out, doctorResult{
+	out := []doctorResult{{
 		Level:  doctorOK,
-		Name:   "~/.ssh/config",
-		Detail: fmt.Sprintf("%d Host block(s)", len(cfg.Blocks)),
-	})
-	for _, b := range cfg.Blocks {
-		if b.IdentityFile == "" {
-			out = append(out, doctorResult{
-				Level:  doctorWarn,
-				Name:   "Host " + b.Pattern,
-				Detail: "no IdentityFile",
-				Hint:   "run 'skc switch' to set one",
-			})
-			continue
-		}
-		expanded, err := sshkey.ExpandPath(b.IdentityFile)
-		if err != nil {
-			out = append(out, doctorResult{
-				Level:  doctorWarn,
-				Name:   "Host " + b.Pattern,
-				Detail: "IdentityFile " + b.IdentityFile + " — cannot expand",
-				Hint:   err.Error(),
-			})
-			continue
-		}
-		if _, err := sshkey.StatPath(expanded); err != nil {
-			out = append(out, doctorResult{
-				Level:  doctorWarn,
-				Name:   "Host " + b.Pattern,
-				Detail: "IdentityFile " + expanded + " — missing",
-				Hint:   "run 'skc switch' to point to an existing key",
-			})
-			continue
-		}
-		out = append(out, doctorResult{
-			Level:  doctorOK,
-			Name:   "Host " + b.Pattern,
-			Detail: "IdentityFile " + expanded,
-		})
+		Name:   doctorSSHConfigName,
+		Detail: fmt.Sprintf("%d Host block(s)", len(blocks)),
+	}}
+	for _, b := range blocks {
+		out = append(out, checkHostBlock(b))
 	}
 	return out
 }
 
-func checkGitIdentity() []doctorResult {
-	if !gitcfg.Available() {
+// checkHostBlock validates the IdentityFile of a single Host block.
+func checkHostBlock(b sshconfig.HostBlock) doctorResult {
+	name := doctorHostLabel + b.Pattern
+
+	if b.IdentityFile == "" {
+		return doctorResult{
+			Level:  doctorWarn,
+			Name:   name,
+			Detail: "no IdentityFile",
+			Hint:   doctorSwitchHint,
+		}
+	}
+	expanded, err := sshkey.ExpandPath(b.IdentityFile)
+	if err != nil {
+		return doctorResult{
+			Level:  doctorWarn,
+			Name:   name,
+			Detail: doctorIdentityLabel + b.IdentityFile + " — cannot expand: " + err.Error(),
+			Hint:   "check the IdentityFile path in " + doctorSSHConfigName,
+		}
+	}
+	if _, err := sshkey.StatPath(expanded); err != nil {
+		return doctorResult{
+			Level:  doctorWarn,
+			Name:   name,
+			Detail: doctorIdentityLabel + expanded + " — missing",
+			Hint:   "run 'skc switch' to point to an existing key",
+		}
+	}
+	return doctorResult{
+		Level:  doctorOK,
+		Name:   name,
+		Detail: doctorIdentityLabel + expanded,
+	}
+}
+
+func checkGitIdentity(gitFound bool) []doctorResult {
+	if !gitFound || !gitcfg.Available() {
 		return []doctorResult{{
 			Level:  doctorWarn,
 			Name:   "git identity",
@@ -269,102 +318,92 @@ func checkGitIdentity() []doctorResult {
 		}}
 	}
 
-	var out []doctorResult
-	name, err := gitcfg.GetGlobal("user.name")
-	if err != nil || name == "" {
-		out = append(out, doctorResult{
-			Level:  doctorWarn,
-			Name:   "git user.name",
-			Detail: "not set",
-			Hint:   "run: git config --global user.name 'Your Name'",
-		})
-	} else {
-		out = append(out, doctorResult{Level: doctorOK, Name: "git user.name", Detail: name})
+	return []doctorResult{
+		gitValueResult("user.name", "git config --global user.name 'Your Name'"),
+		gitValueResult("user.email", "git config --global user.email 'you@example.com'"),
 	}
-
-	email, err := gitcfg.GetGlobal("user.email")
-	if err != nil || email == "" {
-		out = append(out, doctorResult{
-			Level:  doctorWarn,
-			Name:   "git user.email",
-			Detail: "not set",
-			Hint:   "run: git config --global user.email 'you@example.com'",
-		})
-	} else {
-		out = append(out, doctorResult{Level: doctorOK, Name: "git user.email", Detail: email})
-	}
-	return out
 }
 
-func checkGitHubConnectivity() doctorResult {
-	cfg, err := sshconfig.Read()
-	if err != nil || len(cfg.Blocks) == 0 {
+// gitValueResult checks that a global git config key is set.
+func gitValueResult(key, setCmd string) doctorResult {
+	name := "git " + key
+	value, err := gitcfg.GetGlobal(key)
+	if err != nil {
 		return doctorResult{
 			Level:  doctorWarn,
-			Name:   "github.com connectivity",
-			Detail: "skipped (no Host blocks in ~/.ssh/config)",
-			Hint:   "configure ~/.ssh/config first",
+			Name:   name,
+			Detail: "could not read: " + err.Error(),
+			Hint:   "check your git installation and global config",
 		}
+	}
+	if value == "" {
+		return doctorResult{
+			Level:  doctorWarn,
+			Name:   name,
+			Detail: "not set",
+			Hint:   "run: " + setCmd,
+		}
+	}
+	return doctorResult{Level: doctorOK, Name: name, Detail: value}
+}
+
+func githubResult(level doctorLevel, detail, hint string) doctorResult {
+	return doctorResult{Level: level, Name: doctorGitHubName, Detail: detail, Hint: hint}
+}
+
+// findGitHubBlock returns the first Host block that lists github.com
+// among its patterns (e.g. "github.com" or "github.com gh").
+func findGitHubBlock(blocks []sshconfig.HostBlock) (sshconfig.HostBlock, bool) {
+	for _, b := range blocks {
+		for _, p := range strings.Fields(b.Pattern) {
+			if p == doctorGitHubHost {
+				return b, true
+			}
+		}
+	}
+	return sshconfig.HostBlock{}, false
+}
+
+func checkGitHubConnectivity(blocks []sshconfig.HostBlock, readErr error) doctorResult {
+	if readErr != nil {
+		return githubResult(doctorWarn,
+			"skipped (cannot read "+doctorSSHConfigName+": "+readErr.Error()+")",
+			"fix "+doctorSSHConfigName+" first")
+	}
+	if len(blocks) == 0 {
+		return githubResult(doctorWarn,
+			"skipped (no Host blocks in "+doctorSSHConfigName+")",
+			"configure "+doctorSSHConfigName+" first")
 	}
 
-	var block sshconfig.HostBlock
-	found := false
-	for _, b := range cfg.Blocks {
-		if b.Pattern == "github.com" || b.Pattern == "github.com gh" {
-			block = b
-			found = true
-			break
-		}
-	}
+	block, found := findGitHubBlock(blocks)
 	if !found {
-		return doctorResult{
-			Level:  doctorWarn,
-			Name:   "github.com connectivity",
-			Detail: "skipped (no Host github.com block)",
-			Hint:   "add a Host github.com block to ~/.ssh/config",
-		}
+		return githubResult(doctorWarn,
+			"skipped (no Host github.com block)",
+			"add a Host github.com block to "+doctorSSHConfigName)
 	}
 	if block.IdentityFile == "" {
-		return doctorResult{
-			Level:  doctorWarn,
-			Name:   "github.com connectivity",
-			Detail: "skipped (Host has no IdentityFile)",
-			Hint:   "run 'skc switch' to set one",
-		}
+		return githubResult(doctorWarn, "skipped (Host has no IdentityFile)", doctorSwitchHint)
 	}
 
 	expanded, err := sshkey.ExpandPath(block.IdentityFile)
 	if err != nil {
-		return doctorResult{
-			Level:  doctorWarn,
-			Name:   "github.com connectivity",
-			Detail: "skipped (cannot expand IdentityFile)",
-			Hint:   err.Error(),
-		}
+		return githubResult(doctorWarn,
+			"skipped (cannot expand IdentityFile: "+err.Error()+")",
+			"check the IdentityFile path in "+doctorSSHConfigName)
 	}
 
-	result, err := sshkey.TestConnection(sshkey.TestConnectionOptions{
+	result, err := testConnectionFn(sshkey.TestConnectionOptions{
 		KeyPath: expanded,
-		Host:    "git@github.com",
+		Host:    doctorGitHubTarget,
 	})
 	if err != nil {
-		return doctorResult{
-			Level:  doctorWarn,
-			Name:   "github.com connectivity",
-			Detail: "test failed: " + err.Error(),
-		}
+		return githubResult(doctorWarn, "test failed: "+err.Error(), "")
 	}
 	if result.Success {
-		return doctorResult{
-			Level:  doctorOK,
-			Name:   "github.com connectivity",
-			Detail: "authenticated",
-		}
+		return githubResult(doctorOK, "authenticated", "")
 	}
-	return doctorResult{
-		Level:  doctorWarn,
-		Name:   "github.com connectivity",
-		Detail: "not authenticated: " + result.Output,
-		Hint:   "ensure the key is added to GitHub (Settings → SSH keys)",
-	}
+	return githubResult(doctorWarn,
+		"not authenticated: "+result.Output,
+		"ensure the key is added to GitHub (Settings → SSH keys)")
 }

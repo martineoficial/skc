@@ -47,7 +47,7 @@ func printListUsage(w io.Writer) {
 
 List existing private keys found in ~/.ssh.
 
-For each key, prints the absolute path and the detected key type
+For each key, prints the path, the algorithm and the key format
 (OPENSSH, RSA, EC, DSA). Public keys (.pub), known_hosts, config and
 authorized_keys are ignored.
 
@@ -81,8 +81,9 @@ Prompts for:
   - which key to modify (auto-selected if only one exists)
   - action: change comment or change passphrase
 
-Changing the comment rewrites the .pub file. Changing the passphrase
-runs ssh-keygen -p interactively (old passphrase is required).
+Changing the comment rewrites the private key and the .pub file (keys in
+legacy PEM format are not supported). Changing the passphrase runs
+ssh-keygen -p interactively (old passphrase is required).
 
 Examples:
   skc change`)
@@ -135,14 +136,14 @@ Run diagnostics on the SSH and Git environment.
 
 Checks:
   - external tools (ssh-keygen, ssh, git)
-  - ~/.ssh directory (exists, permissions)
-  - private keys (algorithm, format, passphrase, loaded in ssh-agent)
+  - ~/.ssh directory (exists and is a directory)
+  - private keys (algorithm, format, loaded in ssh-agent)
   - ~/.ssh/config (Host blocks, IdentityFile paths)
   - git identity (user.name, user.email)
   - connectivity to github.com
 
-Reports each check with OK, WARN or FAIL. Exit code is non-zero if
-any check fails.
+Reports each check with OK, WARN or FAIL. Exit code is non-zero only
+if a check fails; warnings do not change the exit code.
 
 Examples:
   skc doctor`)

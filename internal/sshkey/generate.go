@@ -1,12 +1,22 @@
 package sshkey
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
+
+// supportedKeyTypes lists the key types accepted by Generate.
+var supportedKeyTypes = map[string]bool{
+	"ed25519": true,
+	"rsa":     true,
+	"ecdsa":   true,
+}
 
 // GenerateOptions describes how to invoke ssh-keygen.
 type GenerateOptions struct {
@@ -24,18 +34,27 @@ type GenerateOptions struct {
 // do not look valid.
 func Generate(opts GenerateOptions) error {
 	if opts.KeyPath == "" {
-		return fmt.Errorf("key path is required")
+		return errors.New("key path is required")
 	}
 	if opts.Comment == "" {
-		return fmt.Errorf("comment is required")
+		return errors.New("comment is required")
+	}
+	if !supportedKeyTypes[opts.KeyType] {
+		return fmt.Errorf("unsupported key type %q (use ed25519, rsa or ecdsa)", opts.KeyType)
 	}
 
 	for _, p := range []string{opts.KeyPath, opts.KeyPath + ".pub"} {
-		if _, err := os.Stat(p); err == nil {
+		_, err := os.Stat(p)
+		if err == nil {
 			return fmt.Errorf("%s already exists", p)
-		} else if !os.IsNotExist(err) {
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("stat %s: %w", p, err)
 		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(opts.KeyPath), 0o700); err != nil {
+		return fmt.Errorf("create directory for %s: %w", opts.KeyPath, err)
 	}
 
 	args := []string{
@@ -44,18 +63,17 @@ func Generate(opts GenerateOptions) error {
 		"-C", opts.Comment,
 	}
 
-	cmd := exec.Command("ssh-keygen", args...)
+	// Non-interactive: pass -N "" and do NOT wire stdin, so the command
+	// cannot drain buffered input from the caller.
+	if !opts.Passphrase {
+		args = append(args, "-N", "")
+	}
 
+	cmd := exec.Command("ssh-keygen", args...)
 	if opts.Passphrase {
 		// Interactive: ssh-keygen will prompt for the passphrase.
 		cmd.Stdin = opts.Stdin
-	} else {
-		// Non-interactive: pass -N "" and do NOT wire stdin, so the
-		// command cannot drain buffered input from the caller.
-		cmd.Args = append(cmd.Args, "-N", "")
-		cmd.Stdin = nil
 	}
-
 	cmd.Stdout = opts.Stdout
 	cmd.Stderr = opts.Stderr
 
@@ -78,11 +96,11 @@ func validateGeneratedKey(keyPath string) error {
 	if err != nil {
 		return fmt.Errorf("public key not found after generation: %w", err)
 	}
-	firstLine := string(pub)
-	if !strings.HasPrefix(firstLine, "ssh-") &&
-		!strings.HasPrefix(firstLine, "ecdsa-") &&
-		!strings.HasPrefix(firstLine, "sk-") {
-		return fmt.Errorf("public key looks invalid: unexpected prefix")
+	content := string(pub)
+	if !strings.HasPrefix(content, "ssh-") &&
+		!strings.HasPrefix(content, "ecdsa-") &&
+		!strings.HasPrefix(content, "sk-") {
+		return errors.New("public key looks invalid: unexpected prefix")
 	}
 	return nil
 }

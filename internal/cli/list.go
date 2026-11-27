@@ -5,11 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/martineoficial/skc/internal/sshkey"
 )
 
-func runList(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
+func runList(_ io.Reader, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = flagUsage(stderr, "list", args)
@@ -17,6 +18,10 @@ func runList(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return exitOK
 		}
+		return exitUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "list: unexpected argument(s): %s\n", strings.Join(fs.Args(), " "))
 		return exitUsage
 	}
 
@@ -35,7 +40,7 @@ func runList(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	for _, k := range keys {
 		fmt.Fprintf(stdout, "  %s\n", k.Path)
 		fmt.Fprintf(stdout, "    algorithm: %s\n", k.Algorithm)
-		fmt.Fprintf(stdout, "    format: %s\n", k.Format)
+		fmt.Fprintf(stdout, "    format:    %s\n", k.Format)
 	}
 	return exitOK
 }
