@@ -17,6 +17,17 @@ for build and test instructions.
 - `ssh-keygen` and `ssh` in `PATH` (required at runtime)
 - `git` in `PATH` (optional, only for identity sync)
 
+## Platform support
+
+- **Linux and macOS**: fully supported.
+- **Windows**: builds and runs, with the following caveats:
+- Unix-style file permissions (`0700`, `0600`) are not enforced by
+  Windows; `skc` sets them but Windows may ignore them.
+- `skc test` relies on `ssh` and `ssh-keygen` being available (OpenSSH
+  is bundled with recent Windows versions).
+- Shell test suites (`scripts/test-*.sh`) are Unix-only; they are not
+  run on Windows.
+
 ## Install
 
 ### With `go install` (recommended)
@@ -55,6 +66,7 @@ command-specific help.
 - `skc change` — change an existing key's comment or passphrase
 - `skc test` — test an SSH connection using a specific key
 - `skc switch` — change which key a `Host` block in `~/.ssh/config` uses
+- `skc doctor` — diagnose the SSH and Git environment
 - `skc help` — show global help
 
 ### Examples
@@ -91,6 +103,16 @@ verified with `ssh -G` before success is reported. If `git` is available,
 `skc` offers to sync the global `user.name` and `user.email` after the
 switch.
 
+**Diagnose the environment:**
+
+```bash
+skc doctor
+```
+
+Reports the status of external tools, `~/.ssh`, private keys (including
+ssh-agent status), `~/.ssh/config`, git identity, and connectivity to
+github.com.
+
 ### Safety notes
 
 - `skc create` never overwrites an existing key at the target path.
@@ -122,6 +144,12 @@ scripts/ shell test suites (lib.sh + test-*.sh)
 
 ```bash
 make build
+```
+
+Cross-compile for Windows:
+
+```bash
+make build-windows
 ```
 
 ### Test

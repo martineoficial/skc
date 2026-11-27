@@ -19,6 +19,8 @@ func usageFor(w io.Writer, cmd string) {
 		printTestUsage(w)
 	case "switch":
 		printSwitchUsage(w)
+	case "doctor":
+		printDoctorUsage(w)
 	default:
 		fmt.Fprintf(w, "no help available for %q\n", cmd)
 	}
@@ -118,4 +120,24 @@ the global user.name and user.email after the switch.
 
 Examples:
   skc switch`)
+}
+
+func printDoctorUsage(w io.Writer) {
+	fmt.Fprintln(w, `Usage: skc doctor
+
+Run diagnostics on the SSH and Git environment.
+
+Checks:
+  - external tools (ssh-keygen, ssh, git)
+  - ~/.ssh directory (exists, permissions)
+  - private keys (algorithm, format, passphrase, loaded in ssh-agent)
+  - ~/.ssh/config (Host blocks, IdentityFile paths)
+  - git identity (user.name, user.email)
+  - connectivity to github.com
+
+Reports each check with OK, WARN or FAIL. Exit code is non-zero if
+any check fails.
+
+Examples:
+  skc doctor`)
 }

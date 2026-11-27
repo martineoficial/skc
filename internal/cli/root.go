@@ -37,6 +37,8 @@ func Run(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return runTest(stdin, rest, stdout, stderr)
 	case "switch":
 		return runSwitch(stdin, rest, stdout, stderr)
+	case "doctor":
+		return runDoctor(stdin, rest, stdout, stderr)
 	case "help", "-h", "--help":
 		printUsage(stdout)
 		return exitOK
@@ -64,6 +66,7 @@ Commands:
   change    Change an existing SSH key (comment or passphrase)
   test      Test an SSH connection with a given key
   switch    Switch the active SSH key for a host
+  doctor    Diagnose the SSH and Git environment
   help      Show this help message
 
 Run "skc <command> -h" for command-specific help.`)
