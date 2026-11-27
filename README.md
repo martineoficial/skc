@@ -1,0 +1,167 @@
+# skc
+
+CLI tool to manage SSH keys: creation, modification, connection testing,
+and switching the active key, with optional Git identity synchronization.
+
+## Status
+
+Feature-complete for the core workflows. See [Development](#development)
+for build and test instructions.
+
+## Requirements
+
+- Go 1.21+ (for building from source)
+- `ssh-keygen` and `ssh` in `PATH` (required at runtime)
+- `git` in `PATH` (optional, only for identity sync)
+
+## Install
+
+### From source
+
+```bash
+git clone <repo-url> skc
+cd skc
+make install
+```
+
+This builds the binary and installs it to `$GOBIN` (or `$GOPATH/bin` if
+`GOBIN` is unset). Make sure that directory is in your `PATH`.
+
+### Build locally without installing
+
+```bash
+make build
+./skc help
+```
+
+## Usage
+
+Run `skc help` for the global help, or `skc <command> -h` for
+command-specific help.
+
+### Commands
+
+- `skc list` — list private keys found in `~/.ssh`
+- `skc create` — interactively create a new SSH key pair
+- `skc change` — change an existing key's comment or passphrase
+- `skc test` — test an SSH connection using a specific key
+- `skc switch` — change which key a `Host` block in `~/.ssh/config` uses
+- `skc help` — show global help
+
+### Examples
+
+**List keys:**
+
+```bash
+skc list
+```
+
+**Create a new ed25519 key:**
+
+```bash
+skc create
+```
+
+The tool prompts for key type, path, comment, and passphrase, shows a
+summary, and only writes to disk after confirmation.
+
+**Test a connection to GitHub with a specific key:**
+
+```bash
+skc test
+```
+
+**Switch the active key for a `Host` block:**
+
+```bash
+skc switch
+```
+
+The previous `~/.ssh/config` is saved as `config.bak`. The change is
+verified with `ssh -G` before success is reported. If `git` is available,
+`skc` offers to sync the global `user.name` and `user.email` after the
+switch.
+
+### Safety notes
+
+- `skc create` never overwrites an existing key at the target path.
+- `skc switch` always creates `~/.ssh/config.bak` before writing.
+- `skc switch` writes the config atomically (temp file + rename), so a
+  crash mid-write leaves the previous config intact.
+- `skc` never modifies files outside `~/.ssh` and, when you opt in,
+  `~/.gitconfig`.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution guide.
+
+### Layout
+
+```
+cmd/skc/ entry point
+internal/app/ process wiring (os.Args, exit codes)
+internal/cli/ subcommand dispatch and prompt flows
+internal/deps/ external tool detection (ssh-keygen, ssh, git)
+internal/sshkey/ key generation, modification, listing, connection tests
+internal/sshconfig/ ~/.ssh/config parsing and writing
+internal/gitcfg/ ~/.gitconfig reading and writing
+internal/ui/ interactive prompts
+scripts/ shell test suites (lib.sh + test-*.sh)
+```
+
+### Build
+
+```bash
+make build
+```
+
+### Test
+
+```bash
+make test
+```
+
+This runs:
+
+- `go test ./...` with coverage
+- `./scripts/test-all.sh` (shell test suites for `list` and `switch`)
+
+To run unit tests only:
+
+```bash
+make test-unit
+```
+
+To run shell test suites only:
+
+```bash
+make test-shell
+```
+
+### Lint
+
+```bash
+make lint
+```
+
+Runs `go vet` and, if installed, `shellcheck` on the shell scripts.
+
+### Clean
+
+```bash
+make clean
+```
+
+Removes the binary, coverage files, and `dist/`.
+
+### Adding a new subcommand
+
+1. Add the dispatch case in `internal/cli/root.go`.
+2. Create `internal/cli/<name>.go` with `run<Name>`.
+3. Add usage text in `internal/cli/usage.go`.
+4. Add a shell test suite in `scripts/test-<name>.sh`.
+5. Update this README.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

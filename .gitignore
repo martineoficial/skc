@@ -1,0 +1,19 @@
+# Compiled binaries
+/skc
+/dist/
+*.exe
+*.test
+
+# Test coverage
+coverage.out
+cover.out
+coverage.html
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp

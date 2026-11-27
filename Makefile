@@ -1,0 +1,81 @@
+# skc - Makefile
+#
+# Common targets:
+#   make build         Build the skc binary
+#   make build-release Build a stripped, size-optimized binary
+#   make test          Run unit tests + shell test suites
+#   make test-unit     Run Go unit tests only
+#   make test-shell    Run shell test suites only
+#   make vet           Run go vet
+#   make lint          Run go vet + shellcheck (if available)
+#   make clean         Remove build artifacts and coverage files
+#   make install       Install skc into $GOBIN (or $GOPATH/bin)
+#   make help          Show this help
+
+BINARY      := skc
+CMD_PKG     := ./cmd/skc
+COVER_OUT   := cover.out
+COVER_HTML  := coverage.html
+RELEASE_FLAGS := -ldflags "-s -w"
+GOBIN       ?= $(shell go env GOBIN)
+GOPATH_BIN  := $(shell go env GOPATH)/bin
+
+ifeq ($(GOBIN),)
+INSTALL_DIR := $(GOPATH_BIN)
+else
+INSTALL_DIR := $(GOBIN)
+endif
+
+.PHONY: all build build-release test test-unit test-shell vet lint clean install help
+
+all: build
+
+## build: compile the skc binary (with debug info)
+build:
+	go build -o $(BINARY) $(CMD_PKG)
+
+## build-release: compile a stripped, size-optimized binary
+build-release:
+	go build $(RELEASE_FLAGS) -o $(BINARY) $(CMD_PKG)
+	@echo "Size: $$(du -h $(BINARY) | cut -f1)"
+
+## test: run unit tests and shell test suites
+test: test-unit test-shell
+
+## test-unit: run Go unit tests with coverage
+test-unit:
+	go test ./... -coverprofile=$(COVER_OUT)
+	go tool cover -func=$(COVER_OUT) | tail -1
+
+## test-shell: build and run shell test suites
+test-shell: build
+	./scripts/test-all.sh
+
+## vet: run go vet
+vet:
+	go vet ./...
+
+## lint: go vet + shellcheck (if available)
+lint: vet
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		echo "Running shellcheck..."; \
+		shellcheck scripts/*.sh; \
+	else \
+		echo "shellcheck not installed, skipping"; \
+	fi
+
+## clean: remove build artifacts and coverage files
+clean:
+	rm -f $(BINARY) $(COVER_OUT) $(COVER_HTML)
+	rm -rf dist/
+
+## install: install skc into $(INSTALL_DIR)
+install: build
+	@mkdir -p $(INSTALL_DIR)
+	install -m 0755 $(BINARY) $(INSTALL_DIR)/$(BINARY)
+	@echo "Installed $(BINARY) to $(INSTALL_DIR)/$(BINARY)"
+
+## help: show this help
+help:
+	@echo "Targets:"
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## /  /'
