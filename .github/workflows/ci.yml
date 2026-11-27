@@ -30,7 +30,8 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.5.0
+          version: latest
+          install-mode: goinstall
 
   test:
     name: Go ${{ matrix.go-version }}
