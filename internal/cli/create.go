@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -87,6 +88,7 @@ func runCreate(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 	}
 
 	printCreatedKey(stdout, stderr, plan.KeyPath)
+	maybeAddToAgent(plan, stdin, stdout, stderr)
 	return exitOK
 }
 
@@ -168,6 +170,36 @@ func printCreatedKey(stdout, stderr io.Writer, keyPath string) {
 		fmt.Fprintln(stdout, "Public key (copy to GitHub, servers, etc.):")
 		fmt.Fprintln(stdout, content)
 	}
+}
+
+// maybeAddToAgent loads the key into the ssh-agent when it has a passphrase.
+// It never aborts the create flow: failures are reported as warnings.
+func maybeAddToAgent(plan createPlan, stdin io.Reader, stdout, stderr io.Writer) {
+	if !plan.Passphrase {
+		return
+	}
+
+	fmt.Fprintln(stdout)
+	if !sshkey.AgentRunning() {
+		fmt.Fprintln(stderr, "warning: ssh-agent is not running (SSH_AUTH_SOCK not set).")
+		fmt.Fprintf(stderr, "  Run: eval $(ssh-agent -s) && ssh-add %s\n", plan.KeyPath)
+		return
+	}
+
+	f, ok := stdin.(*os.File)
+	if !ok {
+		fmt.Fprintln(stderr, "warning: cannot prompt for passphrase (stdin is not a terminal).")
+		fmt.Fprintf(stderr, "  Run: ssh-add %s\n", plan.KeyPath)
+		return
+	}
+
+	fmt.Fprintf(stdout, "Adding key to ssh-agent: %s\n", plan.KeyPath)
+	if err := sshkey.AddToAgent(plan.KeyPath, f); err != nil {
+		fmt.Fprintf(stderr, "warning: could not add key to ssh-agent: %v\n", err)
+		fmt.Fprintf(stderr, "  Run: ssh-add %s\n", plan.KeyPath)
+		return
+	}
+	fmt.Fprintln(stdout, "Key loaded into ssh-agent.")
 }
 
 // expandHome expands a leading "~/" to the user's home directory.
