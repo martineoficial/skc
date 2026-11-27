@@ -90,9 +90,9 @@ func TestParseBlocks_BlockWithoutIdentityFile(t *testing.T) {
 	got := parseBlocks(lines)
 	want := []HostBlock{
 		{
-			Pattern:  "example",
-			HostName: "example.com",
-			User:     "admin",
+			Pattern:   "example",
+			HostName:  "example.com",
+			User:      "admin",
 			StartLine: 0,
 			EndLine:   3,
 		},
