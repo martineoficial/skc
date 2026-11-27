@@ -1,17 +1,18 @@
 # skc - Makefile
 #
 # Common targets:
-#   make build         Build the skc binary
-#   make build-release Build a stripped, size-optimized binary
-#   make build-windows Cross-compile for windows/amd64
-#   make test          Run unit tests + shell test suites
-#   make test-unit     Run Go unit tests only
-#   make test-shell    Run shell test suites only
-#   make vet           Run go vet
-#   make lint          Run go vet + golangci-lint + shellcheck (if available)
-#   make clean         Remove build artifacts and coverage files
-#   make install       Install skc into $GOBIN (or $GOPATH/bin)
-#   make help          Show this help
+#   make build             Build the skc binary
+#   make build-release     Build a stripped, size-optimized binary
+#   make build-windows     Cross-compile for windows/amd64
+#   make test              Run unit tests + shell test suites
+#   make test-unit         Run Go unit tests only
+#   make test-shell        Run shell test suites only
+#   make test-integration  Run real sshd integration tests
+#   make vet               Run go vet
+#   make lint              Run go vet + golangci-lint + shellcheck
+#   make clean             Remove build artifacts and coverage files
+#   make install           Install skc into $GOBIN (or $GOPATH/bin)
+#   make help              Show this help
 
 BINARY      := skc
 CMD_PKG     := ./cmd/skc
@@ -27,7 +28,7 @@ else
 INSTALL_DIR := $(GOBIN)
 endif
 
-.PHONY: all build build-release build-windows test test-unit test-shell vet lint clean install help
+.PHONY: all build build-release build-windows test test-unit test-shell test-integration vet lint clean install help
 
 all: build
 
@@ -56,6 +57,10 @@ test-unit:
 ## test-shell: build and run shell test suites
 test-shell: build
 	./scripts/test-all.sh
+
+## test-integration: run real sshd integration tests (skipped if sshd missing)
+test-integration: build
+	./scripts/test-integration.sh
 
 ## vet: run go vet
 vet:

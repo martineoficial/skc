@@ -71,6 +71,8 @@ jobs:
 
       - name: Shell test suites
         run: make test-shell
+        env:
+          SKC_SKIP_INTEGRATION: "1"
 
   build-windows:
     name: Build (windows/amd64)
