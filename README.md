@@ -1,5 +1,7 @@
 # skc
 
+[![CI](https://github.com/martineoficial/skc/actions/workflows/ci.yml/badge.svg)](https://github.com/martineoficial/skc/actions/workflows/ci.yml)
+
 CLI tool to manage SSH keys: creation, modification, connection testing,
 and switching the active key, with optional Git identity synchronization.
 
