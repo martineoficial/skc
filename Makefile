@@ -55,8 +55,14 @@ test-shell: build
 vet:
 	go vet ./...
 
-## lint: go vet + shellcheck (if available)
+## lint: golangci-lint if installed, otherwise go vet
 lint: vet
+	@if command -v golangci-lint >/dev/null 2>&1; then \
+		echo "Running golangci-lint..."; \
+		golangci-lint run; \
+	else \
+		echo "golangci-lint not installed, skipping (install: https://golangci-lint.run/usage/install/)"; \
+	fi
 	@if command -v shellcheck >/dev/null 2>&1; then \
 		echo "Running shellcheck..."; \
 		shellcheck scripts/*.sh; \
