@@ -1,6 +1,7 @@
 # skc
 
 [![CI](https://github.com/martineoficial/skc/actions/workflows/ci.yml/badge.svg)](https://github.com/martineoficial/skc/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/martineoficial/skc)](https://github.com/martineoficial/skc/releases/latest)
 
 CLI tool to manage SSH keys: creation, modification, connection testing,
 and switching the active key, with optional Git identity synchronization.
@@ -146,7 +147,7 @@ make test-shell
 make lint
 ```
 
-Runs `go vet` and, if installed, `shellcheck` on the shell scripts.
+Runs `go vet` and, if installed, `golangci-lint` and `shellcheck`.
 
 ### Clean
 
