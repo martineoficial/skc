@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2025-11-27
+## [0.1.1] - 2026-11-27
+
+### Added
+
+- GitHub Actions CI (lint, test with race + coverage, shell suites).
+- Automated release workflow triggered by `v*` tags (stripped binary +
+  SHA256 checksums).
+- `golangci-lint` configuration.
+
+### Changed
+
+- `skc list` now reports both `algorithm` (ed25519, rsa, ecdsa) and
+  `format` (OPENSSH, RSA, ...).
+
+## [0.1.0] - 2026-11-27
 
 ### Added
 
