@@ -19,7 +19,10 @@ BINARY      := skc
 CMD_PKG     := ./cmd/skc
 COVER_OUT   := cover.out
 COVER_HTML  := coverage.html
-RELEASE_FLAGS := -trimpath -ldflags "-s -w"
+VERSION     ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION_PKG := github.com/martineoficial/skc/internal/cli
+LDFLAGS     := -X $(VERSION_PKG).version=$(VERSION)
+RELEASE_FLAGS := -trimpath -ldflags "-s -w $(LDFLAGS)"
 GOBIN       ?= $(shell go env GOBIN)
 GOPATH_BIN  := $(shell go env GOPATH)/bin
 
@@ -35,7 +38,7 @@ all: build
 
 ## build: compile the skc binary (with debug info)
 build:
-	go build -o $(BINARY) $(CMD_PKG)
+	go build -ldflags "$(LDFLAGS)" -o $(BINARY) $(CMD_PKG)
 
 ## build-release: compile a stripped, size-optimized binary
 build-release:
