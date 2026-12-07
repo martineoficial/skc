@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-07
+
+### Changed
+
+- `skc switch` now reads the selected key's `.pub` comment when it is an email
+  address, suggests `Sync Git identity` with `[Y/n]`, and uses that email as
+  the default for `user.email`.
+
 ## [0.1.4] - 2026-12-07
 
 ### Added

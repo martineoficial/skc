@@ -110,7 +110,8 @@ skc switch --add --pattern gitlab.com
 When `~/.ssh/config` already exists, the previous version is saved as
 `config.bak`. The change is verified with `ssh -G` before success is
 reported. If `git` is available, `skc` offers to sync the global
-`user.name` and `user.email` after the switch.
+`user.name` and `user.email` after the switch (defaulting `user.email`
+to the selected key's email comment when available).
 
 **Diagnose the environment:**
 
