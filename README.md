@@ -212,4 +212,4 @@ Removes the binary, coverage files, and `dist/`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).</
+MIT — see [LICENSE](LICENSE).
