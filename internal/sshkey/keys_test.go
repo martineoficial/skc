@@ -367,3 +367,35 @@ func TestFilePermissions_Missing(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 }
+
+func TestReadPublicKeyEmail(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"plain email", "ssh-ed25519 AAAA user@example.com\n", "user@example.com"},
+		{"display name and email", "ssh-ed25519 AAAA Diana <diana@example.com>\n", "diana@example.com"},
+		{"tabs around fields", "ssh-rsa\tAAAA\twork@company.org\n", "work@company.org"},
+		{"non-email comment", "ssh-ed25519 AAAA laptop-work\n", ""},
+		{"no comment", "ssh-ed25519 AAAA\n", ""},
+		{"invalid email", "ssh-ed25519 AAAA @invalid\n", ""},
+		{"empty file", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(dir, "k.pub")
+			if err := os.WriteFile(path, []byte(tc.content), 0o644); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+			if got := ReadPublicKeyEmail(path); got != tc.want {
+				t.Errorf("ReadPublicKeyEmail() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	if got := ReadPublicKeyEmail(filepath.Join(dir, "missing.pub")); got != "" {
+		t.Errorf("missing file: got %q, want empty", got)
+	}
+}

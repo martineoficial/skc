@@ -229,6 +229,33 @@ assert_exit "git-accept/exit" 0 "$EXIT_CODE"
 teardown_tmphome
 
 # ---------------------------------------------------------------------------
+echo "== switch: with git available, key email comment used as default =="
+setup_tmphome
+ensure_tmp_ssh
+cat > "$TMPHOME/.ssh/config" <<'EOF'
+Host github.com
+    IdentityFile ~/.ssh/id_old
+EOF
+generate_key "$TMPHOME/.ssh/id_work" "work@company.com"
+HOME="$TMPHOME" git config --global user.name "Original"
+HOME="$TMPHOME" git config --global user.email "original@example.com"
+# Prompts (all defaults via Enter):
+#   1: Host block (1)
+#   2: Proceed? (Y)
+#   3: Sync Git identity? (Y, because key has email comment)
+#   4: New user.name (Original)
+#   5: New user.email (work@company.com from key)
+#   6: Apply Git identity changes? (Y)
+out=$(run_switch $'\n\n\n\n\n\n' HOME="$TMPHOME")
+EXIT_CODE=$?
+assert_contains "git-key-email/detected" "$out" "Detected email from key comment: work@company.com"
+assert_contains "git-key-email/updated" "$out" "Git identity updated"
+email_lines=$(HOME="$TMPHOME" git config --global --get-all user.email)
+assert_eq "git-key-email/email-defaulted" "work@company.com" "$email_lines"
+assert_exit "git-key-email/exit" 0 "$EXIT_CODE"
+teardown_tmphome
+
+# ---------------------------------------------------------------------------
 echo "== switch: --add with existing blocks =="
 setup_tmphome
 ensure_tmp_ssh

@@ -124,7 +124,8 @@ Flags:
 
 The previous config is saved as config.bak. The change is verified with
 ssh -G before reporting success. If git is available, offers to sync
-the global user.name and user.email after the switch.
+the global user.name and user.email after the switch (defaulting
+user.email to the key's email comment when present).
 
 Examples:
   skc switch

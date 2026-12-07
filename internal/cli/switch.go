@@ -90,7 +90,7 @@ func runSwitch(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return exitError
 	}
 
-	maybeSyncGitIdentity(p, stdout, stderr)
+	maybeSyncGitIdentity(p, stdout, stderr, key)
 
 	return exitOK
 }
@@ -226,14 +226,20 @@ func printWriteResult(stdout, stderr io.Writer, result sshconfig.WriteResult, pl
 }
 
 // maybeSyncGitIdentity offers to update the global git identity after a
-// successful switch, but only if git is available.
-func maybeSyncGitIdentity(p *ui.Prompter, stdout, stderr io.Writer) {
+// successful switch, but only if git is available. When the selected key's
+// .pub comment contains an email address, it is suggested as the default.
+func maybeSyncGitIdentity(p *ui.Prompter, stdout, stderr io.Writer, key sshkey.KeyInfo) {
 	if !gitcfg.Available() {
 		return
 	}
 
+	keyEmail := sshkey.ReadPublicKeyEmail(key.Path + ".pub")
+
 	fmt.Fprintln(stdout)
-	sync, err := p.AskYesNo("Sync Git identity (user.name/user.email)?", false)
+	if keyEmail != "" {
+		fmt.Fprintf(stdout, "Detected email from key comment: %s\n", keyEmail)
+	}
+	sync, err := p.AskYesNo("Sync Git identity (user.name/user.email)?", keyEmail != "")
 	if err != nil {
 		fmt.Fprintf(stderr, "warning: git sync prompt: %v\n", err)
 		return
@@ -243,7 +249,7 @@ func maybeSyncGitIdentity(p *ui.Prompter, stdout, stderr io.Writer) {
 		return
 	}
 
-	name, email, ok, err := collectGitIdentity(p, stdout)
+	name, email, ok, err := collectGitIdentity(p, stdout, keyEmail)
 	if err != nil {
 		fmt.Fprintf(stderr, "warning: git sync: %v\n", err)
 		return
@@ -267,9 +273,10 @@ func maybeSyncGitIdentity(p *ui.Prompter, stdout, stderr io.Writer) {
 	fmt.Fprintf(stdout, "  user.email: %s\n", email)
 }
 
-// collectGitIdentity reads current values, prompts for new ones, and asks for
-// confirmation. Returns ok=false if the user aborts.
-func collectGitIdentity(p *ui.Prompter, stdout io.Writer) (name, email string, ok bool, err error) {
+// collectGitIdentity reads current values, prompts for new ones (using
+// keyEmail as the default email when present), and asks for confirmation.
+// Returns ok=false if the user aborts.
+func collectGitIdentity(p *ui.Prompter, stdout io.Writer, keyEmail string) (name, email string, ok bool, err error) {
 	curName, err := gitcfg.GetGlobal("user.name")
 	if err != nil {
 		return "", "", false, fmt.Errorf("read user.name: %w", err)
@@ -289,7 +296,11 @@ func collectGitIdentity(p *ui.Prompter, stdout io.Writer) (name, email string, o
 		return "", "", false, fmt.Errorf("user.name cannot be empty")
 	}
 
-	email, err = p.AskString("New user.email", curEmail)
+	defaultEmail := curEmail
+	if keyEmail != "" {
+		defaultEmail = keyEmail
+	}
+	email, err = p.AskString("New user.email", defaultEmail)
 	if err != nil {
 		return "", "", false, err
 	}

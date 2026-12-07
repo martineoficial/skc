@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/mail"
 	"os"
 	"path/filepath"
 	"sort"
@@ -229,4 +230,42 @@ func ExpandPath(path string) (string, error) {
 // StatPath returns the FileInfo for path, or an error if it does not exist.
 func StatPath(path string) (os.FileInfo, error) {
 	return os.Stat(path)
+}
+
+// ReadPublicKeyEmail reads the comment from pubPath and returns an email
+// address if the comment parses as one. Returns "" otherwise.
+func ReadPublicKeyEmail(pubPath string) string {
+	line, ok := readFirstLine(pubPath)
+	if !ok {
+		return ""
+	}
+	return extractEmailFromComment(parsePublicKeyComment(line))
+}
+
+// parsePublicKeyComment extracts the comment from a "<type> <base64> [comment]" line.
+func parsePublicKeyComment(line string) string {
+	s := strings.TrimSpace(line)
+	i := strings.IndexAny(s, " \t")
+	if i < 0 {
+		return ""
+	}
+	s = strings.TrimLeft(s[i:], " \t")
+	i = strings.IndexAny(s, " \t")
+	if i < 0 {
+		return ""
+	}
+	return strings.TrimSpace(s[i:])
+}
+
+// extractEmailFromComment returns the normalized email address if comment
+// parses as a valid address (e.g. "user@example.com" or "Name <user@example.com>").
+func extractEmailFromComment(comment string) string {
+	if comment == "" {
+		return ""
+	}
+	addr, err := mail.ParseAddress(comment)
+	if err != nil || !strings.Contains(addr.Address, "@") {
+		return ""
+	}
+	return addr.Address
 }
