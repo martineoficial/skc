@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-07
+
+### Added
+
+- `skc version` (`--version`, `-v`) to print the current version, with
+  build-time `ldflags` injection (`Makefile`, release workflow) and
+  `debug.ReadBuildInfo` fallback.
+
 ## [0.1.1] - 2026-11-27
 
 ### Added

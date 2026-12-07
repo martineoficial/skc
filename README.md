@@ -68,7 +68,8 @@ command-specific help.
 - `skc switch` — change which key a `Host` block in `~/.ssh/config` uses,
   or create a new `Host` block
 - `skc doctor` — diagnose the SSH and Git environment
-- `skc help` — show global help
+- `skc version` (`--version`, `-v`) — show the `skc` version
+- `skc help` (`--help`, `-h`) — show global help
 
 ### Examples
 
@@ -170,7 +171,7 @@ make test
 This runs:
 
 - `go test ./...` with coverage
-- `./scripts/test-all.sh` (shell test suites for `list` and `switch`)
+- `./scripts/test-all.sh` (shell test suites for `list`, `switch`, and `version`)
 
 To run unit tests only:
 
