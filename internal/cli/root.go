@@ -39,6 +39,8 @@ func Run(stdin io.Reader, args []string, stdout, stderr io.Writer) int {
 		return runSwitch(stdin, rest, stdout, stderr)
 	case "doctor":
 		return runDoctor(stdin, rest, stdout, stderr)
+	case "version", "-v", "--version":
+		return runVersion(rest, stdout, stderr)
 	case "help", "-h", "--help":
 		printUsage(stdout)
 		return exitOK
@@ -67,7 +69,12 @@ Commands:
   test      Test an SSH connection with a given key
   switch    Switch the active SSH key for a host
   doctor    Diagnose the SSH and Git environment
+  version   Show the skc version
   help      Show this help message
+
+Flags:
+  -h, --help     Show this help message
+  -v, --version  Show the skc version
 
 Run "skc <command> -h" for command-specific help.`)
 	printDeps(w, deps.Check())

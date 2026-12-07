@@ -99,7 +99,7 @@ func TestFlagUsage_BogusFlag(t *testing.T) {
 }
 
 func TestUsageFor_AllCommands(t *testing.T) {
-	for _, cmd := range []string{"list", "create", "change", "test", "switch", "doctor"} {
+	for _, cmd := range []string{"list", "create", "change", "test", "switch", "doctor", "version"} {
 		var out strings.Builder
 		usageFor(&out, cmd)
 		if !strings.Contains(out.String(), "Usage: skc "+cmd) {

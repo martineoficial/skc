@@ -21,6 +21,8 @@ func usageFor(w io.Writer, cmd string) {
 		printSwitchUsage(w)
 	case "doctor":
 		printDoctorUsage(w)
+	case "version":
+		printVersionUsage(w)
 	default:
 		fmt.Fprintf(w, "no help available for %q\n", cmd)
 	}
@@ -147,4 +149,14 @@ if a check fails; warnings do not change the exit code.
 
 Examples:
   skc doctor`)
+}
+
+func printVersionUsage(w io.Writer) {
+	fmt.Fprintln(w, `Usage: skc version
+
+Show the skc version.
+
+Also available as:
+  skc --version
+  skc -v`)
 }

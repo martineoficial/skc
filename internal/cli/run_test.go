@@ -49,7 +49,7 @@ func TestRun_UnknownCommand(t *testing.T) {
 }
 
 func TestRun_SubcommandHelp(t *testing.T) {
-	for _, cmd := range []string{"list", "create", "change", "test", "switch", "doctor"} {
+	for _, cmd := range []string{"list", "create", "change", "test", "switch", "doctor", "version"} {
 		code, out := runWithInput(t, "", cmd, "-h")
 		if code != exitOK {
 			t.Errorf("%s -h: exit = %d, want %d", cmd, code, exitOK)
